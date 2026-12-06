@@ -4,8 +4,8 @@ These instructions apply only to this repository, Tweet-Watcher-v2. It is the se
 
 ## Current state
 
-- Package: `tweet-watcher-v2`, development version `0.3.0-beta.2`; latest published GitHub prerelease is `0.2.0-beta.2` (2026-10-30). The collector now pins twscrape `725ff165efde87cde63010739c5fe281663a50ed` with bounded bootstrap caching and terminal-error preservation. See `docs/SESSION_HANDOFF.md` for the separately verified local deployment; do not infer deployment from package metadata.
-- Automation development adds message history, target/topic routing, quiet hours, digests, alerts and AI usage. New outbox state uses version 3; older deployments must not read it. These features are not deployed; local production remains `0.2.0-beta.3`. See `docs/AUTOMATION.md`.
+- Package: `tweet-watcher-v2`, version `0.3.0-beta.2`; latest published GitHub prerelease is `0.2.0-beta.2` (2026-10-30). The collector now pins twscrape `725ff165efde87cde63010739c5fe281663a50ed` with bounded bootstrap caching and terminal-error preservation. See `docs/SESSION_HANDOFF.md` for the separately verified local deployment; do not infer deployment from package metadata.
+- Automation development adds message history, target/topic routing, quiet hours, digests, alerts and AI usage. New outbox state uses version 3; older deployments must not read it. These features and the audit fixes are deployed locally as `0.3.0-beta.2` and pushed to GitHub main; no new GitHub Release was created. See `docs/AUTOMATION.md`.
 - twscrape integration is implemented and authenticated live-validated; v2 has taken over the local production instance. twscrape is the only collector; removed first-generation executables, dependencies and routes must not be restored. Read docs/VERIFICATION.md for tested limits.
 - Preserve Node UI, authentication, scheduling, durable outbox, and their safety properties unless the task explicitly changes them.
 - Keep current facts, proposals, implemented behavior, and validation results distinct in documentation.

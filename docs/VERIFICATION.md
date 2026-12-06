@@ -1,6 +1,14 @@
 # 当前验证摘要
 
-开发版本：`0.3.0-beta.1`，尚未发布 GitHub Release；最新已发布版为 `0.2.0-beta.2`，本机部署对应关系见[维护交接](SESSION_HANDOFF.md)。更新：2026-12-06。本页区分本版改动与此前版本证据；旧版界面细化见[上线核验](archive/2026-10-30-ui-polish.md)，首轮 UI 升级见[首页与设置记录](archive/2026-10-30-ui-upgrade.md)，此前能力扩展部署见[升级记录](archive/2026-10-30-upgrade.md)，完整链路与故障证据见[拟真演练记录](archive/2026-10-30-simulation.md)，功能实现及此前真实 X 查询见[能力扩展实施记录](archive/2026-10-30-capability-implementation.md)。旧版的生产切换和真实 AI/TG 结果保留在[旧验证归档](archive/2026-10-29-verification-log.md)，不能代替新功能验收。
+当前版本：`0.3.0-beta.2`，尚未发布 GitHub Release；最新已发布版为 `0.2.0-beta.2`，本机部署对应关系见[维护交接](SESSION_HANDOFF.md)。更新：2026-12-06。本页区分本版改动与此前版本证据；旧版界面细化见[上线核验](archive/2026-10-30-ui-polish.md)，首轮 UI 升级见[首页与设置记录](archive/2026-10-30-ui-upgrade.md)，此前能力扩展部署见[升级记录](archive/2026-10-30-upgrade.md)，完整链路与故障证据见[拟真演练记录](archive/2026-10-30-simulation.md)，功能实现及此前真实 X 查询见[能力扩展实施记录](archive/2026-10-30-capability-implementation.md)。旧版的生产切换和真实 AI/TG 结果保留在[旧验证归档](archive/2026-10-29-verification-log.md)，不能代替新功能验收。
+
+## v0.3.0-beta.2：审计修复
+
+修复 [0.3.0-beta.1 逐行审计](archive/2026-12-06-v03-line-audit.md) 的 F1–F8、依赖与测试隔离问题，并补齐混合旧/新队列的确认容量保护。工作区最终通过 **88 个 JS 语法、Node 526/526、Python 73/73**；本机 TLS 签名 8/8、链路场景 13/13、800 条压力及 5 个强杀恢复场景通过。7 套浏览器检查通过，包含旧资源缓存升级和预演等待期间修改规则。Soup Sieve 4.0 已固定，Node/Python 当前依赖公告查询均为 0。
+
+独立快照重复通过上述全量及完整 TLS 验证，服务用户 Python 73/73 通过；快照真实时钟观察 **301.054 秒**、20 条消息、0 丢失/重复、0 pending。上线前认证只读预检 **7 项成功、12 次 GraphQL 操作、生产写入 0**。17:07 切换并恢复后观察 **60.199 秒**，四来源采集成功、healthy/live、643 个确认 ID、0 pending、NRestarts=0。正式界面的只读浏览器检查通过。运行代码已推送 GitHub main，尚未创建新 Release；详情见[修复与上线记录](archive/2026-12-06-v03-fixes-deployment.md)。
+
+本次自然新增投递样本为 0，多群/话题真实接收和真实 AI 摘要效果仍未扩展验收；合成通过不替代这些边界。
 
 ## v0.3.0-beta.1：消息中心与自动化开发
 

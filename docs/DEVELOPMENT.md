@@ -1,6 +1,6 @@
 # 第二代开发指南
 
-适用开发版本：`0.3.0-beta.2`，包含消息中心与自动化能力，以及此前 twscrape 签名与接口兼容升级，尚未发布 GitHub Release。最近已发布的 GitHub 预发布版本为 `0.2.0-beta.2`；正式运行版本与部署状态见[维护交接](SESSION_HANDOFF.md)。当前功能和验证结论分别见[功能指南](COLLECTION_FEATURES.md)与[验证摘要](VERIFICATION.md)；历史审计和部署过程见[归档](archive/README.md)。
+适用版本：`0.3.0-beta.2`，包含消息中心与自动化能力，以及此前 twscrape 签名与接口兼容升级，已推送 GitHub main 并部署本机，尚未发布 GitHub Release。最近已发布的 GitHub 预发布版本为 `0.2.0-beta.2`；正式运行版本与部署状态见[维护交接](SESSION_HANDOFF.md)。当前功能和验证结论分别见[功能指南](COLLECTION_FEATURES.md)与[验证摘要](VERIFICATION.md)；历史审计和部署过程见[归档](archive/README.md)。
 
 ## 消息中心与自动化
 
