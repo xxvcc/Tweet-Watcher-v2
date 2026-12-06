@@ -1,0 +1,509 @@
+{
+  "assessmentDate": "2026-12-06",
+  "timezone": "Asia/Shanghai",
+  "status": "offline assessment only; runtime/deployment unchanged; no authenticated X verification",
+  "candidatePreparation": {
+    "root": "/tmp/twv2-upstream-20261206-5gkwfp82",
+    "candidate": "/tmp/twv2-upstream-20261206-5gkwfp82/candidate",
+    "upstream": "/tmp/twv2-upstream-20261206-5gkwfp82/upstream",
+    "project_commit": "ec17a45299dfedc98faa4447fd2dfe122b131e21",
+    "upstream_commit": "725ff165efde87cde63010739c5fe281663a50ed",
+    "archive_sha256": "8dc24978b4d2dfcf92c192483d7435c16860340ce41ff378b66e3e181428497c",
+    "dependency_source": "existing development .venv; no production data/dependencies used"
+  },
+  "baselineUpstreamCommit": "63f61a518e576ea5c132f1156c03dda0520d76c1",
+  "latestComparedMain": "1a9ef721e246529b9cbec108463ef07d5d986211",
+  "changedVendoredFiles": [
+    "vendor/twscrape/__init__.py",
+    "vendor/twscrape/account.py",
+    "vendor/twscrape/api.py",
+    "vendor/twscrape/cli.py",
+    "vendor/twscrape/http.py",
+    "vendor/twscrape/models.py",
+    "vendor/twscrape/queue_client.py",
+    "vendor/twscrape/utils.py",
+    "vendor/twscrape/xclid.py"
+  ],
+  "candidateSourceLock": {
+    "repository": "https://github.com/vladkens/twscrape",
+    "commit": "725ff165efde87cde63010739c5fe281663a50ed",
+    "packageVersion": "0.21.1",
+    "files": {
+      "vendor/twscrape/__init__.py": "c9e6974a4b8957deef6f199904805dc70b86b18ab068cae381e422fb85ebdf48",
+      "vendor/twscrape/account.py": "95bd8e09a58afc5922c377ebd7213c7b6ebe438122d4ba4d4c663888ab92b06e",
+      "vendor/twscrape/accounts_pool.py": "a0199d1e84617e08c7f65b39ceac7aea2484affa04a8cc20d9dcb175ea4232b6",
+      "vendor/twscrape/api.py": "096acf2fcb5bb013754cdda14d4070c5d72c451482054a123b9f518b026dd90a",
+      "vendor/twscrape/cli.py": "a177bcc8ae464956028e65a2767e8b9f5cda37232c3f99aa3601e133b258abe3",
+      "vendor/twscrape/db.py": "726b99c36aef2385851dcdc4793b121386e8834d52fff07eca8f7e4423865a89",
+      "vendor/twscrape/http.py": "c93f78950d3cafa357f09746127b170828e043979ca9ccb4fcf514e49b4e48f2",
+      "vendor/twscrape/imap.py": "457de3564b4fc494f80a8e2ddd70117132590b5eb121db1dda39c1b341ee37a1",
+      "vendor/twscrape/logger.py": "3e758cc2aa30b14358b6f3d2565945ed1e40bf0394675e37715b2bc16b4d1c7a",
+      "vendor/twscrape/login.py": "64214d2bf1e45d5c06ed42e1d96eacecd20eca19653f69b7132dd3ab38af94e8",
+      "vendor/twscrape/models.py": "b329937e67a536e36e1e5bf33f1a48444ed9bec6178b1e5b78c79f3d9011a0a9",
+      "vendor/twscrape/queue_client.py": "dbce53ed0ef4cd5d2236875668078987650d002157c1be64b4801f631592640a",
+      "vendor/twscrape/telemetry.py": "4117b1dbc7f8b937ae802b5d4d5caffbcba467697704a0331740630a7eaee35c",
+      "vendor/twscrape/utils.py": "c13f5de89e21f84bdfae8a054b8e8971d57f37b6608ab689e71cf340f0aed5b8",
+      "vendor/twscrape/xclid.py": "d1bf497943f9c84d69bc45628d42927e12a97fd45d989bdabc517227294ad879",
+      "vendor/TWSCRAPE_LICENSE": "6dd3687e100b410364f96b27f6710d506f4e09ec79d7b724d879d80d84f453db"
+    }
+  },
+  "signing": {
+    "baselineCommit": "63f61a518e576ea5c132f1156c03dda0520d76c1",
+    "sourceSha256": {
+      "release": "2ed120a80257191c0f0bf4cf93aa9cb7691961ffedbd92a449a22ecee53bcc57",
+      "candidate": "d1bf497943f9c84d69bc45628d42927e12a97fd45d989bdabc517227294ad879"
+    },
+    "results": {
+      "legacy_named": {
+        "old": {
+          "result": "success",
+          "requests": 3,
+          "uniqueUrls": 3
+        },
+        "release": {
+          "result": "success",
+          "requests": 3,
+          "uniqueUrls": 3
+        },
+        "candidate": {
+          "result": "success",
+          "requests": 3,
+          "uniqueUrls": 3
+        }
+      },
+      "hashed_nested": {
+        "old": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        },
+        "release": {
+          "result": "success",
+          "requests": 5,
+          "uniqueUrls": 4
+        },
+        "candidate": {
+          "result": "success",
+          "requests": 5,
+          "uniqueUrls": 4
+        }
+      },
+      "tilde_responsive": {
+        "old": {
+          "result": "SIGNING_FAILED",
+          "requests": 1,
+          "uniqueUrls": 1
+        },
+        "release": {
+          "result": "SIGNING_FAILED",
+          "requests": 1,
+          "uniqueUrls": 1
+        },
+        "candidate": {
+          "result": "success",
+          "requests": 3,
+          "uniqueUrls": 3
+        }
+      },
+      "blocked_dynamic_host": {
+        "old": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        },
+        "release": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        },
+        "candidate": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        }
+      },
+      "redirect_nested": {
+        "old": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        },
+        "release": {
+          "result": "SIGNING_FAILED",
+          "requests": 3,
+          "uniqueUrls": 3
+        },
+        "candidate": {
+          "result": "SIGNING_FAILED",
+          "requests": 3,
+          "uniqueUrls": 3
+        }
+      },
+      "logged_out": {
+        "old": {
+          "result": "AUTH_REQUIRED",
+          "requests": 1,
+          "uniqueUrls": 1
+        },
+        "release": {
+          "result": "AUTH_REQUIRED",
+          "requests": 1,
+          "uniqueUrls": 1
+        },
+        "candidate": {
+          "result": "AUTH_REQUIRED",
+          "requests": 1,
+          "uniqueUrls": 1
+        }
+      },
+      "budget_exhaustion": {
+        "old": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        },
+        "release": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        },
+        "candidate": {
+          "result": "SIGNING_FAILED",
+          "requests": 2,
+          "uniqueUrls": 2
+        }
+      },
+      "existing_budget_classification": {
+        "old": {
+          "result": "SIGNING_FAILED",
+          "requests": 1,
+          "uniqueUrls": 1
+        },
+        "release": {
+          "result": "SIGNING_FAILED",
+          "requests": 1,
+          "uniqueUrls": 1
+        },
+        "candidate": {
+          "result": "SIGNING_FAILED",
+          "requests": 1,
+          "uniqueUrls": 1
+        }
+      },
+      "repeated_candidates": {
+        "release": {
+          "result": "SIGNING_FAILED",
+          "requests": 100,
+          "uniqueUrls": 36
+        },
+        "candidate": {
+          "result": "SIGNING_FAILED",
+          "requests": 100,
+          "uniqueUrls": 36
+        }
+      },
+      "hard_cap_graph": {
+        "candidate": {
+          "result": "SIGNING_FAILED",
+          "requests": 128,
+          "uniqueUrls": 66
+        }
+      }
+    }
+  },
+  "graphqlMetadata": {
+    "operations": {
+      "OP_UserByScreenName": {
+        "old": "AMIBMjtxEEATh4z8V9GtRg/UserByScreenName",
+        "v0211": "AMIBMjtxEEATh4z8V9GtRg/UserByScreenName",
+        "tilde": "AMIBMjtxEEATh4z8V9GtRg/UserByScreenName",
+        "main": "AMIBMjtxEEATh4z8V9GtRg/UserByScreenName"
+      },
+      "OP_UserTweets": {
+        "old": "OdBLACRZ0-9NikpJotaT7g/UserTweets",
+        "v0211": "D6z-FJI2pKuwEeYYxVIGbg/UserTweets",
+        "tilde": "D6z-FJI2pKuwEeYYxVIGbg/UserTweets",
+        "main": "D6z-FJI2pKuwEeYYxVIGbg/UserTweets"
+      },
+      "OP_UserTweetsAndReplies": {
+        "old": "M9Tz6NGTHeRzqHOPdj9I7g/UserTweetsAndReplies",
+        "v0211": "FmuxExUC21Xn_C2NwtX5sQ/UserTweetsAndReplies",
+        "tilde": "FmuxExUC21Xn_C2NwtX5sQ/UserTweetsAndReplies",
+        "main": "FmuxExUC21Xn_C2NwtX5sQ/UserTweetsAndReplies"
+      },
+      "OP_ListLatestTweetsTimeline": {
+        "old": "ehRkABUpCTxibm7ENdAdxA/ListLatestTweetsTimeline",
+        "v0211": "UMc_lPEeKz_WiKSY8ZT7yw/ListLatestTweetsTimeline",
+        "tilde": "UMc_lPEeKz_WiKSY8ZT7yw/ListLatestTweetsTimeline",
+        "main": "UMc_lPEeKz_WiKSY8ZT7yw/ListLatestTweetsTimeline"
+      },
+      "OP_SearchTimeline": {
+        "old": "BYppgupFFS2yqVmmRNjlsw/SearchTimeline",
+        "v0211": "vLHjqbDv7TPFMBkIIO1nOA/SearchTimeline",
+        "tilde": "vLHjqbDv7TPFMBkIIO1nOA/SearchTimeline",
+        "main": "vLHjqbDv7TPFMBkIIO1nOA/SearchTimeline"
+      },
+      "OP_TweetDetail": {
+        "old": "wjV7NuWEsHgTBFfW3zYKzQ/TweetDetail",
+        "v0211": "dQDdKtt882nl-Km98FJGSQ/TweetDetail",
+        "tilde": "dQDdKtt882nl-Km98FJGSQ/TweetDetail",
+        "main": "dQDdKtt882nl-Km98FJGSQ/TweetDetail"
+      },
+      "OP_ListMembers": {
+        "old": "0wtU2gcqP_fxNuxsdOGPtg/ListMembers",
+        "v0211": "vgA6FHTOKJQ1rJ7iiHc0xw/ListMembers",
+        "tilde": "vgA6FHTOKJQ1rJ7iiHc0xw/ListMembers",
+        "main": "vgA6FHTOKJQ1rJ7iiHc0xw/ListMembers"
+      }
+    },
+    "featuresEqual": true,
+    "togglesEqual": true,
+    "methodsEqual": true
+  },
+  "requests": [
+    {
+      "requestOp": "user",
+      "paramsUnchanged": true,
+      "pathChanged": false,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "timeline",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "replies",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "list",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "search",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "detail",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "thread",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    },
+    {
+      "requestOp": "list_members",
+      "paramsUnchanged": true,
+      "pathChanged": true,
+      "signedPathMatches": true,
+      "rateOperationMatches": true,
+      "partialErrorDataPreserved": true,
+      "stringIdsPreserved": true
+    }
+  ],
+  "responses": [
+    {
+      "fixture": "user_by_login",
+      "ok": true,
+      "hasCursor": false
+    },
+    {
+      "fixture": "user_tweets",
+      "ok": true,
+      "tweets": 21,
+      "boundaryIds": 18,
+      "hasCursor": true,
+      "exhausted": false
+    },
+    {
+      "fixture": "user_tweets_and_replies",
+      "ok": true,
+      "tweets": 23,
+      "boundaryIds": 16,
+      "hasCursor": true,
+      "exhausted": false
+    },
+    {
+      "fixture": "list_timeline",
+      "ok": true,
+      "tweets": 99,
+      "boundaryIds": 83,
+      "hasCursor": true,
+      "exhausted": false
+    },
+    {
+      "fixture": "search",
+      "ok": true,
+      "tweets": 20,
+      "boundaryIds": 20,
+      "hasCursor": true,
+      "exhausted": false
+    },
+    {
+      "fixture": "tweet_details",
+      "ok": true,
+      "tweets": 37,
+      "boundaryIds": 0,
+      "hasCursor": true,
+      "exhausted": false
+    },
+    {
+      "fixture": "list_members",
+      "ok": true,
+      "tweets": 0,
+      "users": 20,
+      "boundaryIds": 0,
+      "hasCursor": true,
+      "exhausted": false
+    }
+  ],
+  "publicFixtureManifest": {
+    "commit": "725ff165efde87cde63010739c5fe281663a50ed",
+    "files": [
+      {
+        "name": "raw_user_by_login.json",
+        "bytes": 4776,
+        "sha256": "8dce87592e32e1a76a173458d541ecafb6f1130f1fe18e75650c428b2071f0e9",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "raw_user_tweets.json",
+        "bytes": 761059,
+        "sha256": "33cbc6ede7c1344c32f3997ae8283e6319bb1ad89bac67f60027de4387299d8c",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "raw_user_tweets_and_replies.json",
+        "bytes": 760381,
+        "sha256": "8a4730588556308c7a1662da350209243561289a86af235cb35289b8f8a1aab0",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "raw_list_timeline.json",
+        "bytes": 3539367,
+        "sha256": "08dc1d6ef7a7bfb9c7420ee1ad8cecdf9a8acd357f36b1cf0998e23851379bcb",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "raw_search.json",
+        "bytes": 646888,
+        "sha256": "14abeb93ddef1301f56db0eaaad85723d183abe8b0e0413323c47f9e1f7eda49",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "raw_tweet_details.json",
+        "bytes": 422734,
+        "sha256": "206432c8ead5e27ef9b90b307a59249db0df8d3387a44660b6fa8799f45aed2c",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "raw_list_members.json",
+        "bytes": 110237,
+        "sha256": "f7c77ad1ee3d4986968795495c041d264ce7cf3a9d04aaf135015ae0ed80f280",
+        "keys": [
+          "data"
+        ]
+      },
+      {
+        "name": "__meta.json",
+        "bytes": 3161,
+        "sha256": "4a86e9b51c6568ce453c173848cc112313f8c9b4af11cfe792833851354dec99",
+        "keys": [
+          "community_info",
+          "community_members",
+          "community_moderators",
+          "community_tweets",
+          "followers"
+        ]
+      }
+    ]
+  },
+  "projectChecks": [
+    {
+      "command": "npm ci --ignore-scripts",
+      "result": "passed; 69 packages installed in isolated candidate"
+    },
+    {
+      "command": "npm run check",
+      "passed": 71,
+      "log": "/tmp/twv2-upstream-20261206-5gkwfp82/candidate-syntax.log"
+    },
+    {
+      "command": "npm test",
+      "passed": 440,
+      "failed": 0,
+      "skipped": 0,
+      "log": "/tmp/twv2-upstream-20261206-5gkwfp82/candidate-node-tests.log"
+    },
+    {
+      "command": ".venv/bin/python -m unittest discover -s collector/tests -v",
+      "passed": 51,
+      "failed": 0,
+      "log": "/tmp/twv2-upstream-20261206-5gkwfp82/candidate-python-tests.log"
+    },
+    {
+      "command": ".venv/bin/python scripts/simulation/test_bridge.py -v",
+      "passed": 8,
+      "failed": 0,
+      "log": "/tmp/twv2-upstream-20261206-5gkwfp82/candidate-signing-tls-tests.log"
+    },
+    {
+      "command": ".venv/bin/python -m pip check",
+      "result": "No broken requirements found; all 17 installed versions equal requirements.lock"
+    },
+    {
+      "command": "Python --version and Node detectTwscrape()",
+      "result": "found:true; 0.21.1+725ff16; sourceCommit matches candidate"
+    }
+  ],
+  "sensitiveDataUsed": false,
+  "externalServicesUsed": [
+    "public GitHub sources and fixtures",
+    "npm dependency registry"
+  ]
+}

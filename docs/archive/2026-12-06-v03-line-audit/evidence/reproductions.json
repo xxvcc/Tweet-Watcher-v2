@@ -1,0 +1,130 @@
+{
+  "recordedAt": "2026-12-06T08:44:59.079971+00:00",
+  "scope": "Synthetic isolated reproductions only; no complete test-suite rerun and no production data used.",
+  "sourceManifestSha256": "caea36c60bd197c0d6a584ac13d2cff3355a2112e46691328e2685d54bb932a0",
+  "results": [
+    {
+      "script": "api-preview-stale.cjs",
+      "syntaxExitCode": 0,
+      "exitCode": 0,
+      "output": {
+        "submittedFilters": {
+          "include": [
+            "AI"
+          ],
+          "exclude": [],
+          "originals": true,
+          "reposts": true,
+          "replies": true,
+          "quotes": true
+        },
+        "currentExclude": "AI",
+        "staleResult": "会发送：符合当前筛选规则查看推送预览（1 部分）🐦 新推文 @preview\n\n发布时间：\nX链接：\n内容：\nAI synthetic",
+        "currentResult": "会过滤：命中了排除关键词",
+        "externalRequests": 0
+      },
+      "stderr": ""
+    },
+    {
+      "script": "collector-parser-repro.cjs",
+      "syntaxExitCode": 0,
+      "exitCode": 0,
+      "output": [
+        {
+          "label": "control-character",
+          "parsed": true,
+          "checkpoint": "2",
+          "durablePending": 1,
+          "planError": "推文附加内容无效"
+        },
+        {
+          "label": "unpaired-surrogate",
+          "parsed": true,
+          "checkpoint": "2",
+          "durablePending": 1,
+          "planError": "Telegram 正文无效"
+        },
+        {
+          "label": "null-optional-article-block",
+          "baselineParentAccepted": true,
+          "optionalError": {
+            "name": "TypeError",
+            "message": "Cannot read properties of null (reading 'text')"
+          }
+        }
+      ],
+      "stderr": ""
+    },
+    {
+      "script": "delivery-candidate-removal.cjs",
+      "syntaxExitCode": 0,
+      "exitCode": 0,
+      "output": {
+        "afterFailure": {
+          "visibleDiskPending": 1,
+          "diagnosticPending": 0
+        },
+        "removalHttpStatus": 200,
+        "removalRequestedDiscard": false,
+        "afterRecoveryAccounts": [],
+        "sends": 0
+      },
+      "stderr": ""
+    },
+    {
+      "script": "delivery-enrichment-latency.cjs",
+      "syntaxExitCode": 0,
+      "exitCode": 0,
+      "output": {
+        "enrichment": "detail",
+        "alreadyFrozenPlan": true,
+        "whileSecondCollectionPending": 0,
+        "afterCollections": 1,
+        "order": [
+          "collect:alice",
+          "collect:bob",
+          "send"
+        ]
+      },
+      "stderr": ""
+    },
+    {
+      "script": "delivery-ledger-expiry.cjs",
+      "syntaxExitCode": 0,
+      "exitCode": 0,
+      "output": {
+        "oldLedgerEntries": 20000,
+        "allOlderThan25Hours": true,
+        "error": {
+          "code": "OUTBOX_FULL",
+          "message": "投递确认记录容量不足"
+        },
+        "pending": 0,
+        "checkpoint": "20001",
+        "persistedLedgerEntries": 20000
+      },
+      "stderr": ""
+    },
+    {
+      "script": "delivery-quiet-boundary.cjs",
+      "syntaxExitCode": 0,
+      "exitCode": 0,
+      "output": {
+        "sent": [
+          {
+            "text": "first",
+            "at": "2026-12-06T13:59:59.000Z",
+            "quiet": false
+          },
+          {
+            "text": "second",
+            "at": "2026-12-06T14:00:01.000Z",
+            "quiet": true
+          }
+        ],
+        "pending": 0
+      },
+      "stderr": ""
+    }
+  ]
+}

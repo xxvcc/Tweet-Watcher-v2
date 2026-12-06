@@ -1,14 +1,16 @@
 # twscrape collector bridge
 
-Install with `bash scripts/install-collector.sh` (Python 3.11+), then run
+Install with `bash scripts/install-collector.sh` (Python 3.11.5+), then run
 `.venv/bin/python -m unittest discover -s collector/tests -v`. Node adapter
 regressions are included in `npm test`.
 
 The reviewed twscrape source is vendored unchanged from commit
-`63f61a518e576ea5c132f1156c03dda0520d76c1`; [source-lock.json](source-lock.json)
+`725ff165efde87cde63010739c5fe281663a50ed`; [source-lock.json](source-lock.json)
 records its source hashes and [vendor/TWSCRAPE_LICENSE](vendor/TWSCRAPE_LICENSE)
-retains the upstream MIT license. Upstream still declares package version 0.20.1
-at this commit. Runtime wheels and hashes are fixed in
+retains the upstream MIT license. This snapshot declares package version 0.21.1
+and includes the v0.21.1 release plus its subsequent fix for `~` in signing asset
+URLs. It supports signing chunks reached through static and dynamic imports in
+hashed X web builds. Runtime wheels and hashes are fixed in
 [requirements.lock](requirements.lock). The installer executes no source
 distributions or package install scripts. The virtual environment contains public
 dependencies only; credentials and runtime data belong in the instance's private
@@ -94,11 +96,32 @@ redirects, other HTTP errors, size failures and exhausted budgets are not retrie
 inside Python. Every attempt counts against the same request/byte budget and
 Node round deadline.
 
+Signing asset reuse is limited to one bootstrap attempt. Successful responses and
+safe failure fields for nonterminal HTTP/network errors are cached by URL;
+concurrent requests for the same asset share one transfer. A 404 or exhausted
+network retry can leave other candidate assets eligible for scanning, without
+fetching the failed URL again at each search depth. The cache retains at most
+16 MiB of raw successful asset bodies and 384 entries, including pending requests
+and nonterminal failures; the byte limit is not a process memory limit.
+
+Terminal errors, including blocked URLs/redirects, authentication or rate limits,
+oversized responses and exhausted budgets, retain their structured bridge code
+even if upstream scanning catches the exception. The first terminal error cancels
+other pending asset transfers and prevents new ones; a later usable chunk cannot
+turn that bootstrap into success. Cancelling one waiter preserves a shared
+transfer while another waiter remains; cancelling the last waiter stops it.
+Bootstrap completion, failure or cancellation clears the cache and cancels any
+remaining transfers. This cleanup leaves the underlying session available for
+normal GraphQL requests. Asset responses are never shared across bootstrap
+attempts or credential bindings, and the retained signer does not retain this
+resource cache.
+
 | Layer | Default bound |
 |---|---|
 | Python response | 8 MiB, enforced while curl receives bytes |
 | Python round | 64 MiB total response bytes, 128 actual origin GET requests, 8 GraphQL operations |
-| Bootstrap transport | At most 4 concurrent requests; at most 256 asset candidates when searching for the signing script |
+| Bootstrap transport | At most 4 concurrent requests; at most 256 initial page asset candidates when searching for the signing script |
+| Bootstrap asset cache | 16 MiB retained raw response bodies; 384 entries for pending requests, successes and nonterminal failures |
 | Python timeouts | 18 seconds per HTTP attempt, 60 seconds for signing bootstrap, 80 seconds per protocol operation |
 | Node network round | 90 second timer, at most 5 newly requested timeline/inspection pages; user lookup is separate from that page count |
 | Node response line | 12 MiB UTF-8 |

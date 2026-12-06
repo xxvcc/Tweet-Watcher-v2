@@ -1,0 +1,92 @@
+[
+  {
+    "package": "aiosqlite",
+    "version": "0.22.1",
+    "vulnerabilities": []
+  },
+  {
+    "package": "anyio",
+    "version": "4.15.1",
+    "vulnerabilities": []
+  },
+  {
+    "package": "beautifulsoup4",
+    "version": "4.15.0",
+    "vulnerabilities": []
+  },
+  {
+    "package": "certifi",
+    "version": "2026.10.19",
+    "vulnerabilities": []
+  },
+  {
+    "package": "cffi",
+    "version": "2.1.1",
+    "vulnerabilities": []
+  },
+  {
+    "package": "curl_cffi",
+    "version": "0.16.3",
+    "vulnerabilities": []
+  },
+  {
+    "package": "fake-useragent",
+    "version": "2.2.0",
+    "vulnerabilities": []
+  },
+  {
+    "package": "h11",
+    "version": "0.16.0",
+    "vulnerabilities": []
+  },
+  {
+    "package": "httpcore",
+    "version": "1.0.9",
+    "vulnerabilities": []
+  },
+  {
+    "package": "httpx",
+    "version": "0.28.1",
+    "vulnerabilities": []
+  },
+  {
+    "package": "idna",
+    "version": "3.20",
+    "vulnerabilities": []
+  },
+  {
+    "package": "loguru",
+    "version": "0.7.3",
+    "vulnerabilities": []
+  },
+  {
+    "package": "py-machineid",
+    "version": "1.0.0",
+    "vulnerabilities": []
+  },
+  {
+    "package": "pycparser",
+    "version": "3.12",
+    "vulnerabilities": []
+  },
+  {
+    "package": "PyOTP",
+    "version": "2.10.0",
+    "vulnerabilities": []
+  },
+  {
+    "package": "soupsieve",
+    "version": "3.0.4",
+    "vulnerabilities": [
+      {
+        "id": "GHSA-mmhr-3c5m-f64f",
+        "modified": "2026-11-13T01:00:06.052455Z"
+      }
+    ]
+  },
+  {
+    "package": "typing_extensions",
+    "version": "4.16.0",
+    "vulnerabilities": []
+  }
+]

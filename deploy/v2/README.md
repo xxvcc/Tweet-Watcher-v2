@@ -4,7 +4,7 @@
 
 ## 独立实例
 
-模板采用代码 `/opt/tweet-watcher-v2`、用户 `tweet-watcher-v2`、数据 `/var/lib/tweet-watcher-v2`、回环端口 8788。先安装 Node.js 22+、Python 3.11+ 和 venv。按仓库锁文件执行 `npm ci --ignore-scripts`、`npm run collector:install` 和 `npm run verify`。代码/依赖只需服务用户可读可执行，运行数据才需要可写；安装器不会复制任何生产秘密。
+模板采用代码 `/opt/tweet-watcher-v2`、用户 `tweet-watcher-v2`、数据 `/var/lib/tweet-watcher-v2`、回环端口 8788。先安装 Node.js 22+、Python 3.11.5+ 和 venv。按仓库锁文件执行 `npm ci --ignore-scripts`、`npm run collector:install` 和 `npm run verify`。代码/依赖只需服务用户可读可执行，运行数据才需要可写；安装器不会复制任何生产秘密。
 
 创建专用系统用户，将模板中的 Node 路径核对为实际安装路径，再安装 `tweet-watcher-v2.service`。systemd 会创建 0700 状态目录。首次启动保持 `read-only`；在服务端自己的终端查看一次性初始化令牌并设置密码，不把日志贴到公共渠道。
 

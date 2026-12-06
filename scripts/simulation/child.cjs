@@ -43,8 +43,14 @@ function shouldFault(where, filename, phase, candidate) {
   if (!fault || fault.where !== where || fault.phase !== phase || !path.basename(filename).startsWith(fault.file)) return false;
   if (fault.pendingId || fault.partNext !== undefined) {
     const pending = Object.values(candidate?.accounts || {}).flatMap((a) => a.pending || []);
-    if (!pending.some((t) => (!fault.pendingId || t.id === fault.pendingId)
-      && (fault.partNext === undefined || t.delivery?.next === fault.partNext))) return false;
+    if (!pending.some((t) => {
+      if (fault.pendingId && t.id !== fault.pendingId) return false;
+      if (fault.partNext === undefined) return true;
+      if (!t.routes) return !fault.target && t.delivery?.next === fault.partNext;
+      if (!fault.target) throw new Error('Routed part faults require an exact chat/topic target');
+      return t.routes.some((route) => route.chat_id === fault.target.chat_id
+        && route.thread_id === fault.target.thread_id && route.delivery?.next === fault.partNext);
+    })) return false;
   }
   const match = fault;
   if (--fault.times <= 0) fault = null;

@@ -9,7 +9,7 @@ if [[ -L "$task_root/.venv" ]]; then
   echo "Refusing a symlinked collector virtual environment" >&2
   exit 1
 fi
-"$task_python" -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11 or newer is required"'
+"$task_python" -c 'import sys; assert sys.version_info >= (3, 11, 5), "Python 3.11.5 or newer is required"'
 "$task_python" -m venv "$task_root/.venv"
 "$task_root/.venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r "$task_root/collector/requirements.lock"
 chmod -R a+rX "$task_root/.venv"

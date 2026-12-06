@@ -6,7 +6,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createSimulation, tweet, idAt, sourceKey, waitFor } = require('./harness.cjs');
+const { createSimulation, tweet, idAt, sourceKey, waitFor, deliveryFor } = require('./harness.cjs');
 const { createScenario, verifyDelivery, providerPart, mediaFor, descending } = require('./stress-oracle.cjs');
 
 const args = process.argv.slice(2);
@@ -148,7 +148,7 @@ async function crashCase(name, point) {
       await waitFor(() => h.accepted.length === 1, { label: 'provider acceptance before response' });
       const key = providerPart(h.accepted[0]).key;
       allowedDuplicates.set(key, 1);
-      assert.equal(h.read('delivery_state.json').accounts.alice.pending[0].delivery.next, 0);
+      assert.equal(deliveryFor(h.read('delivery_state.json').accounts.alice.pending[0], { chat_id: h.config.tg_chat_id }).next, 0);
       await h.kill(); await running;
     } else {
       const fault = point === 'capture-before-rename'
@@ -156,7 +156,7 @@ async function crashCase(name, point) {
         : point === 'capture-after-rename'
           ? { where: 'rename', file: 'delivery_state.json', phase: 'after', pendingId: id }
           : point === 'part-after-rename'
-            ? { where: 'rename', file: 'delivery_state.json', phase: 'after', pendingId: id, partNext: 1 }
+            ? { where: 'rename', file: 'delivery_state.json', phase: 'after', pendingId: id, partNext: 1, target: { chat_id: h.config.tg_chat_id } }
             : { where: 'unlink', file: 'catchup-', phase: 'before' };
       await h.rpc('fault', { ...fault, action: 'kill', times: 1 });
       try { await h.tick(31000); } catch (error) { failure = error.message; }
@@ -165,7 +165,7 @@ async function crashCase(name, point) {
       if (point === 'capture-before-rename') assert.equal(h.read('delivery_state.json').accounts.alice.acquisitionWatermark, baselineId);
       if (point === 'part-after-rename') {
         assert.equal(h.accepted.length, 1);
-        assert.equal(h.read('delivery_state.json').accounts.alice.pending[0].delivery.next, 1);
+        assert.equal(deliveryFor(h.read('delivery_state.json').accounts.alice.pending[0], { chat_id: h.config.tg_chat_id }).next, 1);
       } else assert.equal(h.accepted.length, 0, 'collection/capture crash must precede any provider effect');
     }
     assert.ok(failure, 'SIGKILL must interrupt the in-progress RPC');

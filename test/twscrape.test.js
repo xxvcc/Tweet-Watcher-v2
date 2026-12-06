@@ -170,6 +170,28 @@ test('explicitly truncated bodies prevent both baseline and catchup checkpoints 
   }
 });
 
+test('undeliverable body rejects baseline and catchup coverage before exposing a checkpoint', async () => {
+  const { parseTimelinePage } = require('../lib/twscrape-timeline');
+  for (const sinceId of [undefined, '100']) {
+    const incomplete = rawPage(['110', '100'], 'b');
+    incomplete.data.user.result.timeline.timeline.instructions[0].entries[0]
+      .content.itemContent.tweet_results.result.legacy.full_text = 'Body\u0001cannot be delivered';
+    const h = harness([...(sinceId ? [rawPage(['120'], 'a')] : []), incomplete], {
+      parse: (data) => parseTimelinePage(data, { username: 'example', userId: '42' }),
+    });
+    const result = await h.fetchTweets({ ...input, sinceId });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'INVALID_PAGE');
+    assert.equal(result.tweets, null);
+    assert.equal(result.coverage.complete, false);
+    assert.equal(result.coverage.reachedSince, false);
+    assert.equal(result.coverage.newestId, undefined);
+    assert.equal(result.evidence.length, sinceId ? 3 : 2);
+    assert.equal(h.persisted.at(-1).data, incomplete);
+    assert.equal(h.closed, 1);
+  }
+});
+
 test('evidence persistence failure prevents parsing and further requests', async () => {
   const h = harness([page(['120'], 'a')], { persist(record) { if (record.page === 1) throw new Error('disk full'); } });
   const result = await h.fetchTweets(input);

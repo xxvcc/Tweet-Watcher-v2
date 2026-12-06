@@ -12,6 +12,10 @@ const completion = (content = '这是面向我们用户的新模型。') => ({ c
 function setup(t, fetcher = async () => Response.json(completion())) {
   delete require.cache[require.resolve('../lib/translation')];
   t.mock.method(runtime, 'blocked', () => null);
+  // Translation-only tests keep accounting synthetic and leave disk untouched.
+  const accounting = require('../lib/ai-usage');
+  t.mock.method(accounting, 'begin', () => 'synthetic-request');
+  t.mock.method(accounting, 'finish', () => {});
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (...args) => { requests.push(args); return fetcher(...args); });
   return { ...require('../lib/translation'), requests };

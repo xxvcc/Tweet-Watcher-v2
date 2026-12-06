@@ -1,0 +1,387 @@
+[
+  {
+    "path": "collector/bridge.py",
+    "lines": 660,
+    "sha256": "8d052d9a2debe3527cb519db282923e63dab5ae82980e639e388622bf22fffb3"
+  },
+  {
+    "path": "collector/requirements.lock",
+    "lines": 154,
+    "sha256": "e81ff5376d22575fd526fb369b2edc49341d71242d63d0446d63496f8d99bcbc"
+  },
+  {
+    "path": "collector/source-lock.json",
+    "lines": 23,
+    "sha256": "94deb4dfb2854da92c1ff1f21cc810f2bbdfa52045bf55bfd6ae4aa2ae0ad8d9"
+  },
+  {
+    "path": "collector/tests/native_h2_fixture.cjs",
+    "lines": 39,
+    "sha256": "9968f97e6d1dd368913301a99ab7d3ab049ba442c3b2710260555b3940f984c2"
+  },
+  {
+    "path": "collector/tests/test_bridge.py",
+    "lines": 391,
+    "sha256": "029fdeee8ed98abe9dda24d2b2517a281faa8ed5fd0c679f88c39b75d1ae6823"
+  },
+  {
+    "path": "collector/tests/test_native_transport.py",
+    "lines": 277,
+    "sha256": "71278195cad8e9a1a982c07fa4c6188fca59dda8d0a9d4a0fb12d59dbd50e3de"
+  },
+  {
+    "path": "collector/tests/test_signing.py",
+    "lines": 343,
+    "sha256": "2c7acf4592fe1ea56ed9b1d24a8a47e9d370151f48a34334d0ed87b5a826169e"
+  },
+  {
+    "path": "collector/vendor/twscrape/__init__.py",
+    "lines": 11,
+    "sha256": "c9e6974a4b8957deef6f199904805dc70b86b18ab068cae381e422fb85ebdf48"
+  },
+  {
+    "path": "collector/vendor/twscrape/account.py",
+    "lines": 85,
+    "sha256": "95bd8e09a58afc5922c377ebd7213c7b6ebe438122d4ba4d4c663888ab92b06e"
+  },
+  {
+    "path": "collector/vendor/twscrape/accounts_pool.py",
+    "lines": 469,
+    "sha256": "a0199d1e84617e08c7f65b39ceac7aea2484affa04a8cc20d9dcb175ea4232b6"
+  },
+  {
+    "path": "collector/vendor/twscrape/api.py",
+    "lines": 837,
+    "sha256": "096acf2fcb5bb013754cdda14d4070c5d72c451482054a123b9f518b026dd90a"
+  },
+  {
+    "path": "collector/vendor/twscrape/cli.py",
+    "lines": 255,
+    "sha256": "a177bcc8ae464956028e65a2767e8b9f5cda37232c3f99aa3601e133b258abe3"
+  },
+  {
+    "path": "collector/vendor/twscrape/db.py",
+    "lines": 165,
+    "sha256": "726b99c36aef2385851dcdc4793b121386e8834d52fff07eca8f7e4423865a89"
+  },
+  {
+    "path": "collector/vendor/twscrape/http.py",
+    "lines": 298,
+    "sha256": "c93f78950d3cafa357f09746127b170828e043979ca9ccb4fcf514e49b4e48f2"
+  },
+  {
+    "path": "collector/vendor/twscrape/imap.py",
+    "lines": 111,
+    "sha256": "457de3564b4fc494f80a8e2ddd70117132590b5eb121db1dda39c1b341ee37a1"
+  },
+  {
+    "path": "collector/vendor/twscrape/logger.py",
+    "lines": 73,
+    "sha256": "3e758cc2aa30b14358b6f3d2565945ed1e40bf0394675e37715b2bc16b4d1c7a"
+  },
+  {
+    "path": "collector/vendor/twscrape/login.py",
+    "lines": 279,
+    "sha256": "64214d2bf1e45d5c06ed42e1d96eacecd20eca19653f69b7132dd3ab38af94e8"
+  },
+  {
+    "path": "collector/vendor/twscrape/models.py",
+    "lines": 1515,
+    "sha256": "b329937e67a536e36e1e5bf33f1a48444ed9bec6178b1e5b78c79f3d9011a0a9"
+  },
+  {
+    "path": "collector/vendor/twscrape/queue_client.py",
+    "lines": 473,
+    "sha256": "dbce53ed0ef4cd5d2236875668078987650d002157c1be64b4801f631592640a"
+  },
+  {
+    "path": "collector/vendor/twscrape/telemetry.py",
+    "lines": 126,
+    "sha256": "4117b1dbc7f8b937ae802b5d4d5caffbcba467697704a0331740630a7eaee35c"
+  },
+  {
+    "path": "collector/vendor/twscrape/utils.py",
+    "lines": 480,
+    "sha256": "c13f5de89e21f84bdfae8a054b8e8971d57f37b6608ab689e71cf340f0aed5b8"
+  },
+  {
+    "path": "collector/vendor/twscrape/xclid.py",
+    "lines": 430,
+    "sha256": "d1bf497943f9c84d69bc45628d42927e12a97fd45d989bdabc517227294ad879"
+  },
+  {
+    "path": "deploy/v2/tweet-watcher-v2.service",
+    "lines": 39,
+    "sha256": "bf683ef96e01e57542f666c8cd70ed521d0caf59e7f61d78e5744e0778e9e94b"
+  },
+  {
+    "path": "lib/ai-usage.js",
+    "lines": 114,
+    "sha256": "f0a20a274db8672238dfe95df5869126ed307044d641f0844e86359f05fc3743"
+  },
+  {
+    "path": "lib/alerts.js",
+    "lines": 176,
+    "sha256": "3c3cd51550fe86fe682e8ffc06b0ff18a01ebb437264b2f6eb61b14ab8db8016"
+  },
+  {
+    "path": "lib/auth.js",
+    "lines": 195,
+    "sha256": "6edd71cb7a947dd8792015d3d12b4b4cc75a2a881d9b8a4e2052c2cb26c886f0"
+  },
+  {
+    "path": "lib/automation-settings.js",
+    "lines": 110,
+    "sha256": "3eba7f6496cc6f8646c6fdbde57154dcffd630e1c40937873a646d44434ed24b"
+  },
+  {
+    "path": "lib/cloudflare-ranges.json",
+    "lines": 24,
+    "sha256": "171b59a573dbdf89035178685f9da2cd6bd1d83976ad9e3124940c0c6c0f465b"
+  },
+  {
+    "path": "lib/collector-catchup.js",
+    "lines": 106,
+    "sha256": "8280789e666c5044bc0d5242f36284e293d84b2f7bdcd326d054687e591a10c7"
+  },
+  {
+    "path": "lib/collector-source.js",
+    "lines": 46,
+    "sha256": "76eeb8ff2679355431dddf7527e6ce77ce9edacbf8c2e02e5e3c076f7ee99ea5"
+  },
+  {
+    "path": "lib/config.js",
+    "lines": 377,
+    "sha256": "916c22027d00efdf107e9e21c6588d572169331270969b87d1c404c52ee856a1"
+  },
+  {
+    "path": "lib/data-directory.js",
+    "lines": 110,
+    "sha256": "fa2330ac54ac0b2160e06e6c3e49ba09dd01f28a4c1192af41e1c724167a6ac2"
+  },
+  {
+    "path": "lib/delivery-policy.js",
+    "lines": 74,
+    "sha256": "75d5575ec14c09eb9f9f494180c3cf7b7a72d93b5ce015143cd16e47613ec58b"
+  },
+  {
+    "path": "lib/evidence.js",
+    "lines": 75,
+    "sha256": "c6f4b162f9181cee149cba3b94082ec5e13b664487ac91ac71f970273071e82e"
+  },
+  {
+    "path": "lib/migration.js",
+    "lines": 193,
+    "sha256": "a29afd8c81b6237273b827efa99c255b9f1faa322aa41976b29697550301e2ad"
+  },
+  {
+    "path": "lib/outbox-automation.js",
+    "lines": 278,
+    "sha256": "f71aa4fe54fbe30ddfcf642413e744c1522e433bb8b9a7f5ee9faae6777965ef"
+  },
+  {
+    "path": "lib/outbox.js",
+    "lines": 516,
+    "sha256": "588d822aa3d04f20aad25ab55a8902e6dd4a5779e5a34068be973f8cee62030c"
+  },
+  {
+    "path": "lib/public-assets.js",
+    "lines": 38,
+    "sha256": "64400b3308b7062f7e56040dc5f8e4fd384096d74f536f9cfbce96b1f93f4f9a"
+  },
+  {
+    "path": "lib/runtime.js",
+    "lines": 36,
+    "sha256": "56278c3dd2eb602259208e5e898bc7fdb17d7944d47e28ff8555cb34d689e3fd"
+  },
+  {
+    "path": "lib/state.js",
+    "lines": 121,
+    "sha256": "c0059365ec3df9e45dc4273a7129e48ad143ceab7b422062bce5d8b10da580d0"
+  },
+  {
+    "path": "lib/store.js",
+    "lines": 141,
+    "sha256": "46eeec87587ec02afb472238b399091f66573cefd44c11777289e0b7f8e64c45"
+  },
+  {
+    "path": "lib/telegram.js",
+    "lines": 216,
+    "sha256": "a3f20866857fa06e22e265a02ade92594e667b209299e6d8efd254469f632ab4"
+  },
+  {
+    "path": "lib/translation-settings.js",
+    "lines": 24,
+    "sha256": "d1208451d99c860895a0663779c81a2a47738e7ca2a20b8688b778b14343e70f"
+  },
+  {
+    "path": "lib/translation.js",
+    "lines": 297,
+    "sha256": "c74f965a27384c8c7301a85939b787d9ee47576377bc1fd57dfa77e3e40ab026"
+  },
+  {
+    "path": "lib/tweet-content.js",
+    "lines": 293,
+    "sha256": "0315dbaa472882462bf3e2d0c134898f26da8187c15293f0bcef828070adf0ef"
+  },
+  {
+    "path": "lib/tweet-filter.js",
+    "lines": 24,
+    "sha256": "4aa2779b7571f4cd13f121be490ef5f786abe8c9d7786da1ec535b375c18ab3c"
+  },
+  {
+    "path": "lib/twscrape-timeline.js",
+    "lines": 459,
+    "sha256": "093b30855577823cd715291394f21673944b258dc717ac1faee92a371a3ef413"
+  },
+  {
+    "path": "lib/twscrape.js",
+    "lines": 496,
+    "sha256": "e9d1a340d4248819481cbdeb4aed39da561694b1a11f5b565ee0f0cfd3e63fd4"
+  },
+  {
+    "path": "lib/worker.js",
+    "lines": 802,
+    "sha256": "1896dcafbf8d78bde990a7995868ba8ef71c35bb6df16a22b8fb5da61440b7c5"
+  },
+  {
+    "path": "lib/x-sessions.js",
+    "lines": 168,
+    "sha256": "96ac2aee74eb2ed5a86151a4437c3cfa970582fc7a3a3a034eb145cb34ded348"
+  },
+  {
+    "path": "package-lock.json",
+    "lines": 843,
+    "sha256": "d0cb77e461526377a1a3970b88e2fe71b78a759d58e1f998953326e1e37df8bf"
+  },
+  {
+    "path": "package.json",
+    "lines": 30,
+    "sha256": "41fa79fd6a765355c7016412e1c080feb7b0b30df837c7b103aa36b449808445"
+  },
+  {
+    "path": "public/app.js",
+    "lines": 2087,
+    "sha256": "2da4dfb8d8c1e3c652ab82e6bc9fcffae7e59444d5c9a870a555c7563d2b99de"
+  },
+  {
+    "path": "public/index.html",
+    "lines": 304,
+    "sha256": "c2101f705396cf644b0eb1d6c3eb6789088058c55f7c985045c07b33f04889ed"
+  },
+  {
+    "path": "public/style.css",
+    "lines": 208,
+    "sha256": "846fa36c5c4e4f2c6cebdda68dc0fd04eae5b7c7e09140f27eea97040a4307fa"
+  },
+  {
+    "path": "scripts/ai-test-browser-smoke.cjs",
+    "lines": 251,
+    "sha256": "dceb82bccfbb9e2bd7730fa679ce18a17a1100567a568bced9cd291a91bea982"
+  },
+  {
+    "path": "scripts/asset-cache-browser-smoke.cjs",
+    "lines": 238,
+    "sha256": "be792b45c7d4460a7c19596a98690ccc95775f53b4306e2b615e0b2e6a96f62f"
+  },
+  {
+    "path": "scripts/browser-automation-smoke.cjs",
+    "lines": 167,
+    "sha256": "f2556a9ff209117cf5ee4cc0cbcbca6711546c2bc7b39ba1cc9d250d4ff3d2c4"
+  },
+  {
+    "path": "scripts/browser-capabilities-smoke.cjs",
+    "lines": 157,
+    "sha256": "02d52917d6be2a9a1e4b37dbe5f907fc2134124657c5e7841672f65fb98ced21"
+  },
+  {
+    "path": "scripts/browser-redesign-smoke.cjs",
+    "lines": 416,
+    "sha256": "44ab28a9dcb0f6f25f4ec671fbef9b38ff34b47b7b5d7ed4324602eb163e673c"
+  },
+  {
+    "path": "scripts/browser-smoke.cjs",
+    "lines": 190,
+    "sha256": "65b24c61cd6e570901aec8c785897b8915630a46215e7a0fa2a1b5a4a6e05633"
+  },
+  {
+    "path": "scripts/check-syntax.js",
+    "lines": 21,
+    "sha256": "d3f1d84653cb8c8884646db7fbe5efc7a9f7df8ebd30d7819296dca496d967cb"
+  },
+  {
+    "path": "scripts/install-collector.sh",
+    "lines": 16,
+    "sha256": "3aa81ccb109f911cc8759312237acc54cb00a8e01a3de3178d5ea1081d61870b"
+  },
+  {
+    "path": "scripts/migrate-state.cjs",
+    "lines": 70,
+    "sha256": "d14ca7d68de441349e7459fed3a470e797a83db4838852b704ec6ab24fca7eda"
+  },
+  {
+    "path": "scripts/simulation/bootstrap.html",
+    "lines": 19,
+    "sha256": "6649d5b61777189e516657d1b378e8377a394aa3f0d538030be4e5dabbec8447"
+  },
+  {
+    "path": "scripts/simulation/bridge.py",
+    "lines": 89,
+    "sha256": "43bfa2df0e4d75ae9144c4ced7a7d184359bf990db6946080e6f0319e44b02c0"
+  },
+  {
+    "path": "scripts/simulation/browser.cjs",
+    "lines": 437,
+    "sha256": "7e3ad49e83a60556155a69185f8eb1b35acc2aada384714b7ebe59783c2bc0d6"
+  },
+  {
+    "path": "scripts/simulation/child.cjs",
+    "lines": 113,
+    "sha256": "335326236dd6e79515385811d0d013579321ca462535a1e98bd9c614ae779578"
+  },
+  {
+    "path": "scripts/simulation/harness.cjs",
+    "lines": 212,
+    "sha256": "1345733e9cdf31942514cd64d9d041813e546ab2cee86a0a0a28841194d38898"
+  },
+  {
+    "path": "scripts/simulation/run.cjs",
+    "lines": 31,
+    "sha256": "8a500653451a5e342fc9ece51d226f1a1ccbdf4dd37557a0b926ec4004a9c59d"
+  },
+  {
+    "path": "scripts/simulation/scenarios.cjs",
+    "lines": 263,
+    "sha256": "5012d9dd886e354c4ecc4ab5d056f4eecfc94d6c2d392e043bb0c3eb8b9472e9"
+  },
+  {
+    "path": "scripts/simulation/sign.o-simulation.js",
+    "lines": 5,
+    "sha256": "75caa0cd3ebce858451070a26614c2b42fc87e70b79c3ae8196785e62130e19d"
+  },
+  {
+    "path": "scripts/simulation/soak.cjs",
+    "lines": 190,
+    "sha256": "aa2108a6bf8860c44941d5125f3f29e3f86ed5546adf61084c6657e786c425b5"
+  },
+  {
+    "path": "scripts/simulation/stress-oracle.cjs",
+    "lines": 136,
+    "sha256": "0f863c563c717c383531803ad7d17c73f8b20a9918e313db2e71e759cc573b2b"
+  },
+  {
+    "path": "scripts/simulation/stress.cjs",
+    "lines": 200,
+    "sha256": "62b5df7f3922636042426bffc25a109c7a9c84f3b24a48b7dce6ffd376b08822"
+  },
+  {
+    "path": "scripts/simulation/test_bridge.py",
+    "lines": 294,
+    "sha256": "fb2652cc26f0228882f413b31368570034ad167d0af43947e4d72141686613f7"
+  },
+  {
+    "path": "server.js",
+    "lines": 828,
+    "sha256": "2d1e6ecb9577a4d38ad7be503fa47d24e6c547416dacf53df934f5551733aadd"
+  }
+]

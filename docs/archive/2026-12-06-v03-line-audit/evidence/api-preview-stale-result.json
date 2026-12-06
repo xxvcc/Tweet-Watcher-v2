@@ -1,0 +1,16 @@
+{
+  "submittedFilters": {
+    "include": [
+      "AI"
+    ],
+    "exclude": [],
+    "originals": true,
+    "reposts": true,
+    "replies": true,
+    "quotes": true
+  },
+  "currentExclude": "AI",
+  "staleResult": "会发送：符合当前筛选规则查看推送预览（1 部分）🐦 新推文 @preview\n\n发布时间：\nX链接：\n内容：\nAI synthetic",
+  "currentResult": "会过滤：命中了排除关键词",
+  "externalRequests": 0
+}

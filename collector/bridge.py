@@ -18,14 +18,16 @@ import time
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
-SOURCE_COMMIT = "63f61a518e576ea5c132f1156c03dda0520d76c1"
-VERSION = "0.20.1+63f61a5"
+SOURCE_COMMIT = "725ff165efde87cde63010739c5fe281663a50ed"
+VERSION = "0.21.1+725ff16"
 MAX_INPUT = 32768
 MAX_BODY = 8 * 1024 * 1024
 MAX_TOTAL_BODY = 64 * 1024 * 1024
 MAX_REQUESTS = 128
 REQUEST_TIMEOUT = 18
 MAX_OPERATIONS = 8
+MAX_SIGNING_CACHE_BYTES = 16 * 1024 * 1024
+MAX_SIGNING_CACHE_ENTRIES = 384
 
 # Set before importing upstream modules. No environment setting can enable dumps
 # or telemetry through this bridge, and no upstream network client is created.
@@ -330,6 +332,114 @@ class SafeTransport:
         self.proxy = ""
 
 
+class SigningTransport:
+    """Bounded asset reuse for one bootstrap, through the existing safe transport.
+
+    Upstream scans the same imports at several depths and fetches the discovered
+    signing chunk again. Keep completed responses and share in-flight requests;
+    never reuse this cache across credentials or bootstrap attempts.
+    """
+    def __init__(self, transport):
+        self.transport = transport
+        self.entries = {}
+        self.waiters = {}
+        self.tasks = set()
+        self.bytes = 0
+        self.failure = None
+        self.closed = False
+        self.semaphore = asyncio.Semaphore(4)
+
+    def check_failure(self):
+        if self.failure is not None:
+            raise self.failure
+        if self.closed:
+            raise BridgeError("SIGNING_FAILED")
+
+    def fail(self, error):
+        if self.failure is None:
+            self.failure = BridgeError(error.code, error.rate_limit)
+            current = asyncio.current_task()
+            for task in self.tasks:
+                if task is not current:
+                    task.cancel()
+
+    def done(self, task):
+        self.tasks.discard(task)
+        # A cancelled scan may no longer have a waiter to retrieve the error.
+        if not task.cancelled():
+            task.exception()
+
+    async def fetch(self, url):
+        try:
+            async with self.semaphore:
+                self.check_failure()
+                response = await self.transport.get(url)
+                self.check_failure()
+                size = len(response.body)
+                if self.bytes + size > MAX_SIGNING_CACHE_BYTES:
+                    raise BridgeError("REQUEST_BUDGET")
+                self.bytes += size
+                return response
+        except BridgeError as error:
+            if error.code in ("NETWORK_ERROR", "UPSTREAM_HTTP"):
+                # Negative caching prevents repeated scans from multiplying
+                # retries. Store only safe fields, not exception tracebacks.
+                return (error.code, error.rate_limit)
+            self.fail(error)
+            raise
+
+    async def get(self, url):
+        self.check_failure()
+        try:
+            if validate_url(url):
+                raise BridgeError("URL_BLOCKED")
+            task = self.entries.get(url)
+            if task is None:
+                if len(self.entries) >= MAX_SIGNING_CACHE_ENTRIES:
+                    raise BridgeError("REQUEST_BUDGET")
+                task = asyncio.create_task(self.fetch(url))
+                self.entries[url] = task
+                self.tasks.add(task)
+                task.add_done_callback(self.done)
+        except BridgeError as error:
+            self.fail(error)
+            raise
+        self.waiters[task] = self.waiters.get(task, 0) + 1
+        try:
+            response = await asyncio.shield(task)
+            self.check_failure()
+            if isinstance(response, tuple):
+                raise BridgeError(*response)
+            return response
+        except asyncio.CancelledError:
+            # A terminal asset failure cancels sibling transfers, but must not
+            # be confused with cancellation of the caller/round itself.
+            if not asyncio.current_task().cancelling():
+                self.check_failure()
+            raise
+        finally:
+            self.waiters[task] -= 1
+            if self.waiters[task] == 0:
+                del self.waiters[task]
+                if not task.done():
+                    if self.entries.get(url) is task:
+                        del self.entries[url]
+                    task.cancel()
+
+    async def aclose(self):
+        self.closed = True
+        tasks = list(self.tasks)
+        for task in tasks:
+            task.cancel()
+        try:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            self.entries.clear()
+            self.tasks.clear()
+            self.bytes = 0
+            self.failure = None
+
+
 def preserve_ids(value, key=""):
     """Avoid loss of Snowflake precision when raw JSON crosses into JavaScript."""
     if isinstance(value, dict):
@@ -367,6 +477,7 @@ class Bridge:
     async def signing(self):
         if self.signer is not None:
             return self.signer
+        assets = SigningTransport(self.transport)
         try:
             async with asyncio.timeout(60):
                 response = await self.transport.get("https://x.com/tesla")
@@ -378,16 +489,22 @@ class Bridge:
                 if not any(INDICES_FILE_RE.search(url) for url in scripts) and len(scripts) > 256:
                     raise BridgeError("REQUEST_BUDGET")
                 soup = bs4.BeautifulSoup(response.text, "html.parser")
-                key, animation = await load_keys(soup, self.transport)
+                key, animation = await load_keys(soup, assets)
+                assets.check_failure()
                 self.signer = XClIdGen(key, animation)
         except BridgeError:
             raise
-        except XClIdAccountError:
-            raise BridgeError("AUTH_REQUIRED") from None
-        except TimeoutError:
-            raise BridgeError("TIMEOUT") from None
-        except Exception:
-            raise BridgeError("SIGNING_FAILED") from None
+        except Exception as error:
+            # Upstream best-effort asset scanning catches Exception, including
+            # our structured errors. A terminal transport decision takes
+            # precedence even if another chunk looked usable afterward.
+            assets.check_failure()
+            code = ("AUTH_REQUIRED" if isinstance(error, XClIdAccountError)
+                    else "TIMEOUT" if isinstance(error, TimeoutError)
+                    else "SIGNING_FAILED")
+            raise BridgeError(code) from None
+        finally:
+            await assets.aclose()
         return self.signer
 
     async def graphql(self, operation, variables, features=None, toggles=None):

@@ -1,12 +1,17 @@
 # Tweet Watcher v2
 
-使用 **twscrape 采集 X、通过 Telegram 推送**的中文监控面板。当前版本 **0.2.0-beta.2**，支持账号/回复、List、关键词来源、持续补采和持久媒体投递，已发布 [GitHub 预发布版本](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.2.0-beta.2)。默认关闭外部请求，支持独立的只读验证模式。
+使用 **twscrape 采集 X、通过 Telegram 推送**的中文监控面板。当前开发版本 **0.3.0-beta.2**，支持账号/回复、List、关键词来源、持续补采和持久媒体投递；GitHub 最新已发布版仍为 [v0.2.0-beta.2](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.2.0-beta.2)。默认关闭外部请求，支持独立的只读验证模式。
 
-本版新增 Telegram 图文合并与长文分段：短文可与媒体一起发送，长文按顺序完整拆分。运行代码已部署本机；不可变运行快照内的包版本仍为 `0.2.0-beta.1`，本次发布不重启服务。规则与状态兼容见[内容指南](docs/COLLECTION_FEATURES.md#内容与-telegram)，实际运行位置与验证结果见[维护交接](docs/SESSION_HANDOFF.md)和[验证摘要](docs/VERIFICATION.md)。
+采集器继续固定到 twscrape `725ff165`（0.21.1 加签名 URL 修复），适配哈希命名的签名脚本与更新后的 GraphQL 接口；签名资源在单次初始化内有界复用，预算、地址和重定向错误保留准确分类。短文图文合并与长文完整分段继续保留，规则与状态兼容见[内容指南](docs/COLLECTION_FEATURES.md#内容与-telegram)。实际部署与验证结果分别见[维护交接](docs/SESSION_HANDOFF.md)和[验证摘要](docs/VERIFICATION.md)，本地版本更新不等于 GitHub 发布。
 
 源自 [Tweet-Watcher v3.5.0](https://github.com/xxvcc/Tweet-Watcher/releases/tag/v3.5.0)，保留历史与 MIT 归属。v2 使用独立目录、凭据、状态与端口。这里的 v2 表示架构代际。
 
 ## 功能
+
+- 消息中心：按来源、日期、状态与关键词查询持久投递历史，查看分段进度和过滤原因；暂停后可恢复失败投递或明确跳过。
+- 来源分组和多目标路由：同一来源可发送到多个 Telegram 群、频道或话题，逐目标保存确认；已入队消息保留原目标。
+- 可配置异常/恢复提醒、过滤规则离线预演、安静时段、定时资讯摘要与重要来源即时投递。
+- 可选 AI 摘要、翻译术语表及持久用量/费用估算。新设置默认关闭外部自动化，具体操作与限制见[消息中心与自动化](docs/AUTOMATION.md)。
 
 - 配置账号帖子/回复、List 或 Latest 搜索来源；支持 List 成员预览导入、帖子类型和关键词筛选。首轮建立基线，后续推送新记录。
 - 固定 twscrape 源码提交，Python 负责请求签名和单页传输，Node 严格校验整页与分页覆盖。
@@ -23,7 +28,7 @@
 
 ## 启动
 
-需要 **Node.js 22+、Python 3.11+**，Python 需支持 `venv`。在 Linux 上：
+需要 **Node.js 22+、Python 3.11.5+**，Python 需支持 `venv`。在 Linux 上：
 
 ```sh
 git clone https://github.com/xxvcc/Tweet-Watcher-v2.git
@@ -48,9 +53,11 @@ npm start
 
 ## 已验证与边界
 
+本轮功能开发属于 `0.3.0-beta.2`，尚未部署或发布；本机正式服务仍为 `0.2.0-beta.3`。新增功能使用独立合成状态验证，不将此前真实 X/Telegram 结果作为本轮新功能的真实验收。
+
 本版的离线回归、电脑/手机浏览器、真实 X 验证与未验证项目集中记录在[当前验证摘要](docs/VERIFICATION.md)。2026-10-30 的本机升级见[部署记录](docs/archive/2026-10-30-upgrade.md)；本机部署和远程发布分别管理。
 
-已发布 beta.3 曾完成四账号采集、生产交接、Telegram 测试及 AI 多语言验证；本次能力扩展使用独立测试状态。当前正式代码位置见[维护交接](docs/SESSION_HANDOFF.md)，历史结果不替代新媒体真实投递或自然新增推文的端到端验收。
+此前部署版本曾完成四账号采集、生产交接、Telegram 测试及 AI 多语言验证；本次能力扩展使用独立测试状态。当前正式代码位置见[维护交接](docs/SESSION_HANDOFF.md)，历史结果不替代新媒体真实投递或自然新增推文的端到端验收。
 
 X 网页接口可能改变，Cookie 可能失效；错误会明确显示，不会伪装成“没有新推文”。每轮最多 5 页 / 90 秒；增量缺口按完整页保存并跨轮恢复，单任务上限 100 页 / 1000 条 / 6 MiB / 7 天。超限、坏页或未知覆盖保持旧水位，恢复入口与其他容量限制见功能指南。Telegram 采用至少一次交付：消息发送成功但本地确认前崩溃，恢复时可能重发。
 

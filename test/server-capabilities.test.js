@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const EventEmitter = require('node:events');
 const validators = require('../lib/config');
-let cfg, secrets, calls, writes, enabled, valid, epoch, operation, pending;
+let cfg, secrets, calls, writes, enabled, valid, epoch, operation, pending, outboxReady;
 const reset = () => {
   cfg = { revision: 7, tg_chat_id: '1', paused: false, accounts: [{ username: 'alice', fetch_count: 10, check_interval: 30 }],
     media_mode: 'links', enrichment_mode: 'off', enrichment_limit: 2,
@@ -12,7 +12,7 @@ const reset = () => {
   secrets = { auth_token: 'synthetic-default-token', ct0: 'synthetic-default-csrf', tg_bot_token: '', ai_api_key: '',
     x_sessions: { backup: { auth_token: 'synthetic-backup-token', ct0: 'synthetic-backup-csrf' } } };
   calls = []; writes = []; enabled = true; valid = true; epoch = 1;
-  pending = {};
+  pending = {}; outboxReady = true;
   operation = async () => ({ ok: true, tweets: [{ id: '123', text: 'synthetic text' }] });
 };
 reset();
@@ -29,7 +29,7 @@ const modules = new Map([
     async (...args) => { calls.push([name, ...args]); return operation(name, ...args); }]).concat([
       ['getDiagnostics', () => {
         if (pending instanceof Error) throw pending;
-        return { sessions: { default: { status: 'ready', lastSuccessAt: 123 } }, backfills: {}, pendingCounts: pending };
+        return { sessions: { default: { status: 'ready', lastSuccessAt: 123 } }, backfills: {}, pendingCounts: pending, outboxReady };
       }],
       ['configChanged', () => {}], ['start', () => {}],
     ]))],
@@ -129,6 +129,24 @@ test('a failed outbox read cannot make a source-removal save appear to have an e
   pending = new Error('synthetic storage unavailable');
   const result = await post('/api/config', { config_revision: 7, accounts: [] });
   assert.equal(result.status, 500); assert.equal(writes.length, 0); assert.equal(cfg.accounts[0].username, 'alice');
+});
+
+test('uncommitted or unknown outbox state blocks source removal even with discard confirmation', async () => {
+  pending = { alice: 0 };
+  for (const ready of [false, undefined]) {
+    outboxReady = ready;
+    for (const discard_removed_pending of [false, true]) {
+      const result = await post('/api/config', { config_revision: 7, accounts: [], discard_removed_pending });
+      assert.equal(result.status, 503);
+      assert.equal((await result.json()).code, 'OUTBOX_NOT_READY');
+      assert.equal(writes.length, 0);
+      assert.equal(cfg.accounts[0].username, 'alice');
+    }
+  }
+  outboxReady = true;
+  pending = { alice: 1 };
+  assert.equal((await post('/api/config', { config_revision: 7, accounts: [] })).status, 409);
+  assert.equal(writes.length, 0);
 });
 
 test('invalid source/session/policy updates leave config and credentials entirely unchanged', async () => {

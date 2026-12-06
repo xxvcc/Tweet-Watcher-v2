@@ -14,6 +14,15 @@ async function waitFor(check, { timeout = 20000, interval = 10, label = 'conditi
   throw new Error('Timed out waiting for ' + label);
 }
 function idAt(ms = Date.now(), sequence = 0) { return (((BigInt(ms) - 1288834974657n) << 22n) + BigInt(sequence)).toString(); }
+function deliveryFor(tweet, target) {
+  if (!tweet?.routes) {
+    if (!tweet?.delivery) throw new Error('Expected a frozen legacy delivery plan');
+    return tweet.delivery;
+  }
+  const routes = tweet.routes.filter((route) => route.chat_id === target.chat_id && route.thread_id === target.thread_id);
+  if (routes.length !== 1 || !routes[0].delivery) throw new Error('Expected one frozen plan for the exact chat/topic');
+  return routes[0].delivery;
+}
 function author(username = 'alice', id) {
   id ||= (BigInt('0x' + createHash('sha256').update(username).digest('hex').slice(0, 12)) + 1n).toString();
   return { __typename: 'User', rest_id: String(id), core: { screen_name: username, name: username },
@@ -209,4 +218,4 @@ async function createSimulation({ name = 'scenario', config = {}, secrets = {}, 
   };
   return h;
 }
-module.exports = { createSimulation, tweet, author, page, sourceKey, idAt, waitFor, delay };
+module.exports = { createSimulation, tweet, author, page, sourceKey, idAt, waitFor, delay, deliveryFor };

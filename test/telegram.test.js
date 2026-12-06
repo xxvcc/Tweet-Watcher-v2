@@ -154,7 +154,7 @@ test('malformed Telegram inputs fail permanently without calling fetch', async (
   }
 });
 
-test('Telegram success requires both 2xx and boolean true API acknowledgement', async () => {
+test('Telegram success requires 2xx, boolean true acknowledgement and a valid message ID', async () => {
   const originalFetch = global.fetch;
   try {
     global.fetch = async () => ({ status: 500, json: async () => ({ ok: true }) });
@@ -163,7 +163,12 @@ test('Telegram success requires both 2xx and boolean true API acknowledgement', 
     global.fetch = async () => ({ status: 200, json: async () => ({ ok: 'true' }) });
     assert.equal((await telegram.sendMessage({ botToken: '1:token', chatId: '1', text: 'x' })).ok, false);
 
-    global.fetch = async () => ({ status: 200, json: async () => ({ ok: true }) });
+    for (const result of [undefined, null, {}, { message_id: '1' }, { message_id: 0 }, { message_id: -1 },
+      { message_id: 1.5 }, { message_id: Number.MAX_SAFE_INTEGER + 1 }]) {
+      global.fetch = async () => ({ status: 200, json: async () => ({ ok: true, result }) });
+      assert.equal((await telegram.sendMessage({ botToken: '1:token', chatId: '1', text: 'x' })).ok, false);
+    }
+    global.fetch = async () => ({ status: 200, json: async () => ({ ok: true, result: { message_id: 1 } }) });
     assert.equal((await telegram.sendMessage({ botToken: '1:token', chatId: '1', text: 'x' })).ok, true);
   } finally {
     global.fetch = originalFetch;

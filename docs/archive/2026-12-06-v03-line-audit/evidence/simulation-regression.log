@@ -1,0 +1,19 @@
+✖ partial album confirmation retains its pending part and resumes after restart without resending confirmed text (1099.876443ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1187.951754
+
+✖ failing tests:
+
+test at scripts/simulation/scenarios.cjs:126:1
+✖ partial album confirmation retains its pending part and resumes after restart without resending confirmed text (1099.876443ms)
+  TypeError: Cannot read properties of undefined (reading 'next')
+      at TestContext.<anonymous> (/www/tweet-watcher-v2/scripts/simulation/scenarios.cjs:132:99)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1332:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3)

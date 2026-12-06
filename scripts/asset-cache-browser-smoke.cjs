@@ -2,7 +2,7 @@
 // Reproduce a deployment with a real warm Chromium HTTP cache, then verify
 // content-hashed assets repair it without clearing that cache. Set
 // ASSET_CACHE_PREVIOUS_RELEASE to an earlier source release before the AI test
-// button or mobile settings selector. Only public source is read; state is synthetic.
+// button, mobile settings selector or message center. Only public source is read; state is synthetic.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -14,8 +14,9 @@ const root = path.resolve(__dirname, '..');
 const previous = process.env.ASSET_CACHE_PREVIOUS_RELEASE;
 if (!previous) throw new Error('Set ASSET_CACHE_PREVIOUS_RELEASE to the previous source release');
 const previousHtml = fs.readFileSync(path.join(previous, 'public', 'index.html'), 'utf8');
-const categoryUpgrade = previousHtml.includes('id="btn-test-ai"');
-if (categoryUpgrade && previousHtml.includes('id="settings-category"')) {
+const automationUpgrade = previousHtml.includes('id="settings-category"') && !previousHtml.includes('id="btn-refresh-messages"');
+const categoryUpgrade = previousHtml.includes('id="btn-test-ai"') && !previousHtml.includes('id="settings-category"');
+if (!automationUpgrade && !categoryUpgrade && previousHtml.includes('id="btn-test-ai"')) {
   throw new Error('Previous source already includes both supported feature probes');
 }
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'tweet-watcher-v2-asset-cache-'));
@@ -154,7 +155,7 @@ async function main() {
 
   await page.goto(base + '/?phase=old', { waitUntil: 'domcontentloaded' });
   await page.locator('#dash').waitFor({ state: 'visible' });
-  assert.equal(await page.locator(categoryUpgrade ? '#settings-category' : '#btn-test-ai').count(), 0,
+  assert.equal(await page.locator(automationUpgrade ? '#btn-refresh-messages' : categoryUpgrade ? '#settings-category' : '#btn-test-ai').count(), 0,
     'previous source must precede the feature under test');
   assert.equal(assets.filter((asset) => asset.phase === 'old' && asset.pathname === '/app.js').length, 1);
 
@@ -163,7 +164,10 @@ async function main() {
   await page.locator('#dash').waitFor({ state: 'visible' });
   await page.locator('#btn-settings').click();
   const button = page.locator('#btn-test-ai');
-  if (categoryUpgrade) {
+  if (automationUpgrade) {
+    assert.equal(await page.locator('#btn-refresh-messages').evaluate((element) => element.onclick), null,
+      'warm old script leaves the newly rendered message center without a handler');
+  } else if (categoryUpgrade) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('#settings-category').selectOption('security');
     assert.equal(await page.locator('[data-settings-panel=security]').isVisible(), false,
@@ -188,7 +192,12 @@ async function main() {
   assert.equal(fixedResponse.headers()['cache-control'], 'no-store');
   await page.locator('#dash').waitFor({ state: 'visible' });
   await page.locator('#btn-settings').click();
-  if (categoryUpgrade) {
+  if (automationUpgrade) {
+    await page.locator('#settings-close').click();
+    assert.equal(await page.locator('#btn-refresh-messages').evaluate((element) => typeof element.onclick), 'function');
+    await page.locator('#btn-refresh-messages').click();
+    await page.waitForFunction(() => document.querySelector('#message-result').textContent.includes('没有符合条件'));
+  } else if (categoryUpgrade) {
     await page.locator('#settings-category').selectOption('security');
     assert.equal(await page.locator('[data-settings-panel=security]').isVisible(), true,
       'new hash-addressed script wires the selector without clearing browser cache');
@@ -212,9 +221,9 @@ async function main() {
   await context.close();
   console.log(JSON.stringify({ ok: true, mixedCacheReproduced: true, repairedWithoutClearingCache: true,
     cachedResponses: cachedRequests.size, clientErrors: errors.length, externalRequests: forbidden.length,
-    feature: categoryUpgrade ? 'mobile-settings-selector' : 'ai-test-button',
+    feature: automationUpgrade ? 'message-center' : categoryUpgrade ? 'mobile-settings-selector' : 'ai-test-button',
     checks: ['actual-old-assets-cached', 'new-html-old-script-inert-control', 'zero-mutation-requests',
-      'content-hash-fetches-new-assets', categoryUpgrade ? 'new-selector-navigation' : 'new-handler-local-validation', 'no-store-html'] }));
+      'content-hash-fetches-new-assets', automationUpgrade ? 'new-message-center-query' : categoryUpgrade ? 'new-selector-navigation' : 'new-handler-local-validation', 'no-store-html'] }));
 }
 
 main().catch((error) => {

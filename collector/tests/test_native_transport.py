@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 from curl_cffi import CurlOpt
+from curl_cffi._wrapper import ffi, lib
 from curl_cffi.requests import AsyncSession as UnguardedSession
 
 from test_bridge import b
@@ -64,18 +65,20 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def routed_session(port, certificate):
-    class RoutedSession(b.AsyncSession):
-        async def request(self, method, url, **kwargs):
-            url = url.replace("https://x.com/", f"https://x.com:{port}/")
-            url = url.replace("https://abs.twimg.com/", f"https://abs.twimg.com:{port}/")
-            return await super().request(method, url, **kwargs)
-    return RoutedSession(
+def routed_session(port, certificate, session_class=b.AsyncSession):
+    # Route every host and port at libcurl's connection boundary, including
+    # redirects and requests made when a guard regression lets a send through.
+    # Keep logical hostnames for TLS verification and credential-scope checks.
+    # curl_cffi does not wrap CONNECT_TO's linked-list option. Hold the native
+    # list in curl_options for the whole session/handle lifetime and free it
+    # when that owner is collected, including on test assertion failures.
+    route = lib.curl_slist_append(ffi.NULL, f"::127.0.0.1:{port}".encode())
+    if route == ffi.NULL:
+        raise MemoryError("Could not allocate the local test route")
+    route = ffi.gc(route, lib.curl_slist_free_all)
+    return session_class(
         impersonate="chrome", trust_env=False, verify=str(certificate),
-        curl_options={CurlOpt.RESOLVE: [
-            f"x.com:{port}:127.0.0.1".encode(),
-            f"abs.twimg.com:{port}:127.0.0.1".encode(),
-        ]},
+        curl_options={CurlOpt.CONNECT_TO: route, CurlOpt.PROXY: b""},
     )
 
 
@@ -181,13 +184,22 @@ class NativeTransportTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(b.BridgeError) as caught:
             await self.transport.session.request("GET", "https://x.com/tesla")
         self.assertEqual(caught.exception.code, "REQUEST_BUDGET")
-        async with UnguardedSession(trust_env=False) as session:
+        async with routed_session(self.server.server_address[1], self.cert, UnguardedSession) as session:
             transport = b.SafeTransport("SYNTHETIC_AUTH", "SYNTHETIC_CSRF", session)
             with self.assertRaises(b.BridgeError) as caught:
                 await transport.get("https://x.com/tesla")
             self.assertEqual(caught.exception.code, "REQUEST_BUDGET")
         self.assertEqual(self.server.observed, [])
         self.assert_callbacks_released(self.transport.session)
+
+    async def test_unguarded_fixture_routes_all_ports_and_redirects_to_local_tls(self):
+        # Verify the test containment independently of the production guard:
+        # even following a redirect to the default TLS port stays on localhost.
+        async with routed_session(self.server.server_address[1], self.cert, UnguardedSession) as session:
+            response = await session.get("https://x.com:9443/tesla?redirect=1", allow_redirects=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(self.server.observed), 2)
+        self.assertTrue(all(peer[0] == "127.0.0.1" for peer in self.server.peers))
 
     async def test_guard_install_failure_sends_nothing_and_returns_handle(self):
         with patch.object(b, "lib", SimpleNamespace(_curl_easy_setopt=lambda *_: 1)):

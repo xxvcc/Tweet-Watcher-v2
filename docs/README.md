@@ -1,6 +1,9 @@
 # 文档索引
 
-适用版本：`0.2.0-beta.2`，已发布 GitHub 预发布版本；本机部署位置与发布入口见[维护交接](SESSION_HANDOFF.md)。日常使用和开发先看当前文档；带日期的审计、切换与逐次测试记录集中保存在历史归档。
+- [消息中心与自动化](AUTOMATION.md)：持久历史、路由、提醒、规则预演、安静时段、摘要及 AI 用量。
+
+
+适用开发版本：`0.2.0-beta.3`，尚未发布 GitHub Release；最新已发布版为 `0.2.0-beta.2`。本机部署位置与发布入口见[维护交接](SESSION_HANDOFF.md)。日常使用和开发先看当前文档；带日期的审计、切换与逐次测试记录集中保存在历史归档。
 
 | 文档 | 内容 |
 |---|---|
@@ -17,5 +20,7 @@
 | [首页与设置界面](DASHBOARD_REDESIGN.md) | 布局、设置分组、交互行为和统计口径 |
 
 历史证据见 [archive](archive/README.md)，采集器选型材料见 [research](../research/twscrape-20261023/README.md)，本次扩展的设计依据见 [twscrape 功能评估（2026-10-29）](../research/twscrape-20261029-capabilities/README.md)。研究报告保留当时的候选评估，当前实现以功能指南为准；历史记录中的旧版本号、失败响应和“尚未发布”等描述仅适用于当时阶段。
+
+[twscrape 签名与接口兼容评估（2026-12-06）](../research/twscrape-20261206-compatibility/README.md) 保留升级前的候选研究；同日后续实现和认证上线结果见[验证摘要](VERIFICATION.md)及[部署记录](archive/2026-12-06-signing-upgrade.md)。
 
 维护时将当前行为写入对应指南，测试结论集中到验证摘要；逐次操作日志归档，不在多个指南中重复。文档不存放运行数据、凭据、原始敏感响应或备份。

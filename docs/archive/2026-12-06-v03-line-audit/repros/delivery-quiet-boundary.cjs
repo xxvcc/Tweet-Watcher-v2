@@ -1,0 +1,14 @@
+'use strict';
+const path=require('node:path'); const root=path.resolve(__dirname, '../../../..');
+const {createOutbox}=require(path.join(root,'lib/outbox')); const {defaults}=require(path.join(root,'lib/automation-settings')); const policy=require(path.join(root,'lib/delivery-policy'));
+let now=Date.parse('2026-12-06T13:59:59Z');Date.now=()=>now;
+const cfg={tg_chat_id:'1',paused:false,accounts:[{username:'alice',check_interval:30,fetch_count:10}],automation:defaults(),revision:1,persisted:true};cfg.automation.quiet_hours.enabled=true;
+const secrets={auth_token:'synthetic-auth',ct0:'synthetic-ct0',tg_bot_token:'synthetic-bot'};const target={chat_id:'1',destination:policy.destination({chat_id:'1'},secrets)};
+const files=new Map();const store={readState:n=>files.has(n)?{status:'ok',value:structuredClone(files.get(n))}:{status:'missing'},writeJSON:(n,v)=>files.set(n,structuredClone(v))};
+const box=createOutbox(store,200);box.baseline('alice',['1'],'1');box.capture('alice',[{id:'2',text:'two-part original'}],target.destination,null,'2',{targets:[target]});box.prepareRoutes('alice',['2'],target.destination,[{kind:'text',text:'first'},{kind:'text',text:'second'}]);
+const status={accounts:{}};const put=(file,exports)=>{const id=require.resolve(path.join(root,file));require.cache[id]={id,filename:id,loaded:true,exports};};
+put('lib/store',store);put('lib/config',{LIMITS:{MAX_SENT:200},getConfig:()=>cfg,getSecrets:()=>secrets,validRevision:Number.isSafeInteger});put('lib/runtime',{blocked:()=>null,status:()=>({mode:'live'})});
+put('lib/state',{getStatus:()=>status,setStatus:p=>Object.assign(status,p),setAccount:(k,p)=>{status.accounts[k]={...status.accounts[k],...p};},log(){},pruneAccounts(){},pushHistory(){},addPush(){}});
+put('lib/twscrape',{async fetchTweets(){return{ok:false,code:'AUTH_REQUIRED',error:'synthetic failed collector'};}});put('lib/alerts',{createAlerts:()=>({observe(){},async dispatch(){}})});
+const sent=[];put('lib/telegram',{async sendTweetPart(request){sent.push({text:request.part.text,at:new Date(now).toISOString(),quiet:policy.isQuiet(cfg.automation.quiet_hours,now)});now=Date.parse('2026-12-06T14:00:01Z');return{ok:true};}});
+(async()=>{await require(path.join(root,'lib/worker')).tick();console.log(JSON.stringify({sent,pending:files.get('delivery_state.json').accounts.alice.pending.length}));})().catch(e=>{console.error(e);process.exitCode=1;});

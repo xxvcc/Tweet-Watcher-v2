@@ -78,6 +78,21 @@
       <div class="feed" id="feed" role="log" aria-label="最近活动"></div>
     </section>
   </main>
+  <section class="panel message-center" aria-labelledby="messages-title">
+    <div class="panel-heading"><div><p class="eyebrow">消息与运行记录</p><h2 id="messages-title">消息中心</h2></div><button class="btn-ghost btn-sm" id="btn-refresh-messages" type="button">载入消息</button></div>
+    <div class="message-filters">
+      <label>状态<select id="message-status"><option value="">全部状态</option><option value="pending">待发送</option><option value="partial">部分发送</option><option value="failed">发送失败</option><option value="sent">已发送</option><option value="filtered">被过滤</option><option value="duplicate">重复内容</option><option value="skipped">已跳过</option></select></label>
+      <label>来源<select id="message-source"><option value="">全部来源</option></select></label>
+      <label>开始日期<input id="message-from" type="date" aria-label="消息开始日期"></label><label>结束日期<input id="message-to" type="date" aria-label="消息结束日期"></label>
+      <label class="message-search">搜索正文或 ID<input id="message-query" type="search" maxlength="200" placeholder="输入关键词后点击查询"></label>
+      <button class="btn-ghost btn-sm" id="btn-search-messages" type="button">查询</button>
+    </div>
+    <p class="hint">恢复和跳过操作需先暂停监控，并等待正在发送的请求结束。恢复只继续未确认部分；已发送的消息不会自动重新发送。</p>
+    <button class="btn-ghost btn-sm" id="btn-pause-queue" type="button">暂停以管理队列</button>
+    <div id="message-result" class="message-list" role="region" aria-label="消息查询结果" aria-live="polite">点击「载入消息」查看持久记录与当前队列。</div>
+    <div class="message-pagination"><button class="btn-ghost btn-sm" id="message-prev" type="button" disabled>上一页</button><span id="message-page" role="status"></span><button class="btn-ghost btn-sm" id="message-next" type="button" disabled>下一页</button></div>
+    <details class="help-details" id="alerts-details"><summary>异常与恢复记录</summary><button class="btn-ghost btn-sm" id="btn-refresh-alerts" type="button">刷新提醒</button><div id="alerts-result" class="message-list" aria-live="polite">点击刷新查看最近异常与恢复记录。</div></details>
+  </section>
 </div>
 
 <!-- 设置抽屉 -->
@@ -158,6 +173,36 @@
         <button class="btn-ghost btn-sm" id="btn-test-tg" type="button">发送 Telegram 测试</button>
       </div>
 
+      <div class="section automation-editor">
+        <h3>多个接收目标</h3>
+        <p class="hint">共用已配置的 Telegram Bot。来源未选择目标或分组时，使用上面的默认 Chat ID。话题 ID 仅用于群组话题。</p>
+        <div id="target-list"></div><button class="btn-add" id="btn-add-target" type="button">添加群、频道或话题</button>
+        <h3 class="mt-16">来源分组</h3><div id="group-list"></div><button class="btn-add" id="btn-add-group" type="button">添加分组</button>
+        <p class="hint">在「监控来源」中选择分组；来源单独选择的接收目标优先于分组。已入队消息保留原接收目标。</p>
+      </div>
+
+      <div class="section automation-editor" id="schedule-settings">
+        <h3>安静时段与摘要</h3>
+        <label class="check-label"><input id="quiet-enabled" type="checkbox"> 启用安静时段</label>
+        <div class="row"><label>开始时间<input id="quiet-start" type="time" value="22:00"></label><label>结束时间<input id="quiet-end" type="time" value="08:00"></label></div>
+        <label for="quiet-timezone">时区</label><input id="quiet-timezone" value="Asia/Shanghai" maxlength="80" placeholder="Asia/Shanghai">
+        <p class="hint">安静时段仍持续采集和保存，结束后恢复投递。来源选择「紧急直达」时不受安静时段限制。</p>
+        <label class="check-label"><input id="digest-enabled" type="checkbox"> 启用定时摘要</label>
+        <div class="row"><label>汇总间隔（分钟）<input id="digest-interval" type="number" min="5" max="1440" step="1" value="60"></label><label>每份最多条数<input id="digest-max-items" type="number" min="2" max="50" step="1" value="20"></label></div>
+        <label class="check-label"><input id="digest-ai" type="checkbox"> 使用 AI 生成摘要</label>
+        <p class="hint">开启后，跟随全局策略的来源会定时汇总；也可以仅为个别来源选择「定时摘要」。开启 AI 时，摘要内容会发送给下方服务；失败时使用普通摘要并保留原文链接。</p>
+      </div>
+
+      <div class="section automation-editor" id="alerts-settings">
+        <h3>异常提醒</h3><label class="check-label"><input id="alerts-enabled" type="checkbox"> 发送异常与恢复通知</label>
+        <label for="alerts-target">提醒接收目标</label><select id="alerts-target"><option value="">默认 Chat ID</option></select>
+        <div class="row"><label>连续失败次数<input id="alerts-threshold" type="number" min="1" max="100" step="1" value="3"></label><label>积压提醒（分钟）<input id="alerts-backlog" type="number" min="1" max="10080" step="1" value="30"></label></div>
+        <label for="alerts-cooldown">同类提醒间隔（分钟）</label><input id="alerts-cooldown" type="number" min="1" max="10080" step="1" value="60">
+        <p class="hint">重复故障合并提醒，恢复后通知。Telegram 不可用时提醒也可能延迟；程序停止后的检测需要独立的运行监控。</p>
+        <h3 class="mt-16">消息历史保留</h3><div class="row"><label>保留天数<input id="history-days" type="number" min="1" max="365" step="1" value="30"></label><label>最多记录数<input id="history-limit" type="number" min="100" max="5000" step="1" value="1000"></label></div>
+        <p class="hint">历史按天数、条数和存储容量清理；未完成投递的队列独立保留。</p>
+      </div>
+
       <div class="section" id="ai-translation-settings">
         <h3>AI 翻译</h3>
         <label class="check-label" for="ai_translation_enabled"><input type="checkbox" id="ai_translation_enabled"> 将非中文推文翻译为简体中文</label>
@@ -170,12 +215,21 @@
         <label for="ai_api_key">API Key</label>
         <input type="password" id="ai_api_key" autocomplete="new-password" spellcheck="false" autocapitalize="off" maxlength="4096" placeholder="填写 AI 服务的 API Key">
         <div class="hint">已保存的 Key 不会显示，留空即保持不变。更换 API 地址时需重新填写 Key。</div>
-        <label class="check-label" for="clear_ai_api_key"><input type="checkbox" id="clear_ai_api_key"> 保存时清除已有 API Key（请同时关闭翻译）</label>
+        <label class="check-label" for="clear_ai_api_key"><input type="checkbox" id="clear_ai_api_key"> 保存时清除已有 API Key（请同时关闭 AI 翻译和 AI 摘要）</label>
         <div class="inline-actions">
           <button class="btn-ghost btn-sm" id="btn-test-ai" type="button" aria-describedby="ai-test-hint">发送 hi 测试</button>
         </div>
         <div class="hint" id="ai-test-hint">使用当前填写的地址、模型和 Key 发送 hi，留空 Key 时使用已保存的 Key。不保存配置，也不启用翻译；仅在 live 模式下可用。</div>
         <div id="ai-test-result" class="ai-test-result hidden" role="status" aria-live="polite" aria-atomic="true" aria-busy="false"></div>
+      </div>
+
+      <div class="section automation-editor">
+        <h3>翻译术语表</h3><p class="hint">为产品名、专业术语指定译法，供之后生成的译文使用。</p><div id="glossary-list"></div><button class="btn-add" id="btn-add-glossary" type="button">添加术语</button>
+        <h3 class="mt-16">AI 用量与费用估算</h3>
+        <div class="row"><label>输入单价 / 百万 token<input id="ai-input-price" type="number" min="0" max="100000" step="0.000001" value="0"></label><label>输出单价 / 百万 token<input id="ai-output-price" type="number" min="0" max="100000" step="0.000001" value="0"></label></div>
+        <label for="ai-currency">币种</label><input id="ai-currency" value="USD" maxlength="3" placeholder="USD">
+        <p class="hint">按服务商返回的用量和请求时保存的单价估算，不等同于账单。缺少用量的请求单独计数。</p>
+        <button class="btn-ghost btn-sm" id="btn-refresh-usage" type="button">查看已记录用量</button><div id="ai-usage-result" class="query-result hidden" role="status" aria-live="polite"></div>
       </div>
 
       <div class="section">

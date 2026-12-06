@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createSimulation, tweet, idAt, waitFor, sourceKey } = require('./harness.cjs');
+const { createSimulation, tweet, idAt, waitFor, sourceKey, deliveryFor } = require('./harness.cjs');
 const results = [];
 const baseTime = Date.now() - 120000;
 const id = (n) => idAt(baseTime + n * 1000);
@@ -129,7 +129,7 @@ test('partial album confirmation retains its pending part and resumes after rest
   h.aiFault = () => ({ body: { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: '完整中文相册说明。'.repeat(120) } }] } });
   h.sources.set('user:alice', [tweet(id(1), 'alice', { text: 'Long album description. '.repeat(50), media: [photo(1), photo(2)] }), tweet(id(0))]);
   h.tgFault = (call) => call.method === 'sendMediaGroup' ? { body: { ok: true, result: [{ message_id: 100 }] } } : undefined;
-  await h.tick(); assert.equal(mainTexts(h, id(1)).length, 1); assert.equal(pending(h)[0].delivery.next, 1);
+  await h.tick(); assert.equal(mainTexts(h, id(1)).length, 1); assert.equal(deliveryFor(pending(h)[0], { chat_id: h.config.tg_chat_id }).next, 1);
   const ai = h.events.filter((e) => e.type === 'ai').length;
   await h.restart(); h.tgFault = null; const before = h.accepted.length; await h.tick();
   assert.deepEqual(h.accepted.slice(before).map((e) => e.method), ['sendMediaGroup']);
@@ -149,7 +149,7 @@ test('long bilingual text survives numbered splitting, Telegram 429 and restart 
     ? { status: 429, body: { ok: false, error_code: 429, parameters: { retry_after: 60 } } } : undefined;
   await h.tick();
   assert.equal(h.accepted.length, 1);
-  assert.equal(pending(h)[0].delivery.next, 1);
+  assert.equal(deliveryFor(pending(h)[0], { chat_id: h.config.tg_chat_id }).next, 1);
   const first = telegramText(h.accepted[0]);
   const attempts = h.events.filter((e) => e.type === 'telegram').length;
   await h.tick(0);
@@ -168,6 +168,55 @@ test('long bilingual text survives numbered splitting, Telegram 429 and restart 
   assert.equal(h.accepted.at(-1).method, 'sendPhoto', 'long-text media follows every text chunk');
   assert.equal(h.accepted.at(-1).fields.caption, undefined);
   assert.equal(h.events.filter((e) => e.type === 'ai').length, 1, 'restart uses the frozen translation and plan');
+  assert.equal(pending(h).length, 0);
+});
+
+test('route-specific acknowledgement crash preserves another topic and resumes only the unfinished topic', async (t) => {
+  const chat_id = '123456';
+  const h = await scenario(t, { config: { ai_translation_enabled: false,
+    accounts: [{ username: 'alice', check_interval: 30, fetch_count: 20, target_ids: ['first', 'second'] }],
+    automation: { targets: [{ id: 'first', chat_id, thread_id: 7 }, { id: 'second', chat_id, thread_id: 8 }] } } });
+  h.sources.set('user:alice', [tweet(id(0))]); await h.start(); await h.tick(0);
+  h.sources.set('user:alice', [tweet(id(1), 'alice', { text: 'Complete routed text. '.repeat(250) }), tweet(id(0))]);
+  await h.rpc('fault', { where: 'rename', file: 'delivery_state.json', phase: 'after', pendingId: id(1),
+    partNext: 1, target: { chat_id, thread_id: 8 }, action: 'kill', times: 1 });
+  await assert.rejects(h.tick());
+  assert.ok(h.childEvents.some((event) => event.event === 'fault' && event.action === 'kill'));
+  assert.equal(h.child.signalCode, 'SIGKILL');
+  const first = deliveryFor(pending(h)[0], { chat_id, thread_id: 7 });
+  assert.equal(first.next, first.parts.length);
+  assert.equal(deliveryFor(pending(h)[0], { chat_id, thread_id: 8 }).next, 1);
+  const before = h.accepted.length;
+  await h.restart(); await h.tick();
+  assert.equal(pending(h).length, 0);
+  assert.ok(h.accepted.length > before);
+  assert.ok(h.accepted.slice(before).every((call) => call.fields.message_thread_id === '8'));
+  for (const topic of ['7', '8']) {
+    const texts = h.accepted.filter((call) => call.fields.message_thread_id === topic).map(telegramText);
+    assert.equal(texts.length, first.parts.length);
+    assert.equal(new Set(texts).size, texts.length, 'confirmed parts must not repeat');
+  }
+});
+
+test('legacy version 2 multipart state still resumes after an acknowledgement crash', async (t) => {
+  const h = await scenario(t, { config: { ai_translation_enabled: false } });
+  const files = new Map();
+  const store = { readState: (name) => files.has(name) ? { status: 'ok', value: structuredClone(files.get(name)) } : { status: 'missing' },
+    writeJSON: (name, value) => files.set(name, structuredClone(value)) };
+  const box = require('../../lib/outbox').createOutbox(store, 200);
+  const destination = require('../../lib/delivery-policy').destination({ chat_id: h.config.tg_chat_id }, h.secrets);
+  box.baseline('alice', [id(0)], id(0));
+  box.capture('alice', [{ id: id(1), text: 'Legacy original' }], destination, null, id(1));
+  box.prepareDelivery('alice', id(1), [{ kind: 'text', text: 'Legacy first' }, { kind: 'text', text: 'Legacy second' }]);
+  assert.equal(files.get('delivery_state.json').version, 2);
+  for (const [name, value] of files) fs.writeFileSync(path.join(h.dataDir, name), JSON.stringify(value), { mode: 0o600 });
+  h.sources.set('user:alice', [tweet(id(1)), tweet(id(0))]); await h.start();
+  await h.rpc('fault', { where: 'rename', file: 'delivery_state.json', phase: 'after', pendingId: id(1), partNext: 1, action: 'kill', times: 1 });
+  await assert.rejects(h.tick(0));
+  assert.ok(h.childEvents.some((event) => event.event === 'fault' && event.action === 'kill'));
+  assert.equal(deliveryFor(pending(h)[0], { chat_id: h.config.tg_chat_id }).next, 1);
+  await h.restart(); await h.tick();
+  assert.deepEqual(h.accepted.map(telegramText), ['Legacy first', 'Legacy second']);
   assert.equal(pending(h).length, 0);
 });
 

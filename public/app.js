@@ -162,6 +162,7 @@
   let statusData = { accounts: {}, running: false };
   let accountsCfg = [];
   let sessionsCfg = [];
+  let automationCfg = {};
   let configRevision = null;
   let configReloadInFlight = false;
   let configReloadRequested = false;
@@ -267,6 +268,7 @@
       ai_model: (c && c.ai_model) || '',
       media_mode: c?.media_mode || 'links', enrichment_mode: c?.enrichment_mode || 'off',
       enrichment_limit: c?.enrichment_limit || 2, x_sessions: c?.x_sessions || [],
+      automation: c?.automation || {},
       secrets: {
         hasAuthToken: !!secrets.hasAuthToken,
         hasCt0: !!secrets.hasCt0,
@@ -333,6 +335,9 @@
     if (c.secrets?.hasAuthToken && c.secrets?.hasCt0) configuredSessionIds.add('default');
     accountsCfg = c.accounts || [];
     sessionsCfg = c.x_sessions || [];
+    automationCfg = c.automation || {};
+    renderAutomation(automationCfg);
+    renderMessageSources();
     $('media_mode').value = c.media_mode || 'links';
     $('enrichment_mode').value = c.enrichment_mode || 'off';
     $('enrichment_limit').value = c.enrichment_limit || 2;
@@ -795,6 +800,8 @@
     SECRET_FIELDS.forEach((id) => { $(id).value = ''; refreshReveal(id); });
     $('session-list').querySelectorAll('input[type=password]').forEach((input) => { input.value = ''; });
     ['inspect-result', 'x-test-result', 'list-preview', 'session-health', 'backfill-progress'].forEach((id) => { $(id).textContent = ''; });
+    ['message-result', 'alerts-result', 'ai-usage-result'].forEach((id) => { if ($(id)) $(id).textContent = ''; });
+    messageRequest++; messageOffset = 0;
     $('btn-list-import').classList.add('hidden');
     $('clear_ai_api_key').checked = false;
     feedBuf.length = 0; feedSeen.clear(); feedNodes.clear(); $('feed').textContent = '';
@@ -972,7 +979,7 @@
   }
   function aiValidationIssue() {
     const baseUrl = $('ai_base_url').value.trim(), model = $('ai_model').value.trim(), key = $('ai_api_key').value.trim();
-    const clearing = $('clear_ai_api_key').checked, enabled = $('ai_translation_enabled').checked;
+    const clearing = $('clear_ai_api_key').checked, enabled = $('ai_translation_enabled').checked || $('digest-ai')?.checked === true;
     const issue = (id, message) => ({ control: $(id), message });
     let validUrl = false;
     try {
@@ -989,14 +996,15 @@
     }, 0);
     if (keyBytes > 4096 || /[\s\x00-\x1f\x7f]/.test(key)) return issue('ai_api_key', 'API Key 格式无效，不能包含空白或控制字符，长度最多 4096 字节');
     if (clearing && key) return issue('clear_ai_api_key', '清除和设置 AI API Key 不能同时提交');
-    if (enabled && !model) return issue('ai_model', '启用 AI 翻译需要填写模型');
-    if (enabled && (!key && (!loadedAiKeyPresent || clearing))) return issue('ai_api_key', '启用 AI 翻译需要填写 API Key');
+    if (enabled && !model) return issue('ai_model', '启用 AI 翻译或摘要需要填写模型');
+    if (enabled && (!key && (!loadedAiKeyPresent || clearing))) return issue('ai_api_key', '启用 AI 翻译或摘要需要填写 API Key');
     if (loadedAiKeyPresent && loadedAiSettings?.baseUrl !== baseUrl && !key && !(clearing && !enabled)) {
       return issue('ai_api_key', '更换 AI API 地址时请重新填写 API Key，或关闭翻译并清除已保存的 Key');
     }
     return null;
   }
   function serverValidationTarget(message) {
+    if (/自动化|路由|摘要|术语|安静|提醒|历史/.test(message)) return { panel: 'delivery' };
     if (/AI/.test(message)) {
       const issue = aiValidationIssue();
       return issue ? { control: issue.control } : { panel: 'delivery' };
@@ -1046,7 +1054,7 @@
     if ($('settings').classList.contains('hidden')) return;
     if (e.key === 'Escape') { closeSettings(); return; }
     if (e.key !== 'Tab') return;
-    const focusable = [].filter.call($('settings').querySelectorAll('button, input, select, summary, a[href]'), (node) => {
+    const focusable = [].filter.call($('settings').querySelectorAll('button, input, select, textarea, summary, a[href]'), (node) => {
       if (node.disabled || node.tabIndex < 0 || node.closest('.hidden')) return false;
       if (typeof node.getClientRects === 'function' && node.getClientRects().length === 0) return false;
       let ancestor = node.parentNode;
@@ -1073,6 +1081,351 @@
     input.value = value; return input;
   }
   function labelled(text, input) { const label = el('label', '', text); label.appendChild(input); return label; }
+
+  // ---------- 路由、投递策略与历史 ----------
+  function listRows(id, className) { return [...($(id)?.querySelectorAll('.' + className) || [])]; }
+  function draftTargets() {
+    return listRows('target-list', 'target-row').map((row) => ({ id: row.querySelector('[data-role=id]').value.trim(),
+      label: row.querySelector('[data-role=label]').value.trim() })).filter((item) => item.id);
+  }
+  function draftGroups() {
+    return listRows('group-list', 'group-row').map((row) => ({ id: row.querySelector('[data-role=id]').value.trim(),
+      label: row.querySelector('[data-role=label]').value.trim() })).filter((item) => item.id);
+  }
+  function fillChoices(input, options, value, fallback) {
+    input.textContent = '';
+    const append = (id, label) => { const option = el('option', '', label); option.value = id; input.appendChild(option); };
+    append('', fallback);
+    options.forEach((item) => append(item.id, item.label || item.id));
+    if (value && !options.some((item) => item.id === value)) append(value, '已移除：' + value + '（请选择有效项）');
+    input.value = value || '';
+  }
+  function targetChecks(box, selected, role) {
+    const targets = draftTargets(), ids = new Set(targets.map((item) => item.id));
+    box.textContent = '';
+    for (const item of [...targets, ...selected.filter((id) => !ids.has(id)).map((id) => ({ id, label: '已移除：' + id }))]) {
+      const input = field(role, item.id, item.label || item.id, 'checkbox'); input.checked = selected.includes(item.id);
+      box.appendChild(labelled(item.label || item.id, input));
+    }
+    if (!targets.length && !selected.length) box.appendChild(el('p', 'hint', '尚未添加其他目标，当前使用默认 Chat ID。'));
+  }
+  function refreshRoutingChoices() {
+    if (!$('target-list')) return;
+    listRows('group-list', 'group-row').forEach((row) => {
+      const box = row.querySelector('.target-choices');
+      const selected = [...box.querySelectorAll('input')].filter((item) => item.checked).map((item) => item.value);
+      targetChecks(box, selected, 'group_target');
+    });
+    listRows('acct-list', 'acct-row').forEach((row) => {
+      const group = row.querySelector('[data-role=group_id]');
+      if (group) fillChoices(group, draftGroups(), group.value, '不分组');
+      const box = row.querySelector('.source-targets');
+      if (box) targetChecks(box, [...box.querySelectorAll('input')].filter((item) => item.checked).map((item) => item.value), 'target_id');
+    });
+    fillChoices($('alerts-target'), draftTargets(), $('alerts-target').value, '默认 Chat ID');
+  }
+  function addSourceRouting(body, source) {
+    if (!$('target-list')) return;
+    const section = el('details', 'source-policy source-routing'); section.appendChild(el('summary', '', '分组、接收目标与发送方式'));
+    const group = select('group_id', [], '', '来源分组'); fillChoices(group, draftGroups(), source.group_id || '', '不分组');
+    const targets = el('div', 'target-choices source-targets'); targetChecks(targets, source.target_ids || [], 'target_id');
+    const mode = select('delivery_mode', [['instant', '跟随全局策略'], ['digest', '定时摘要'], ['urgent', '重要：立即发送']], source.delivery_mode || 'instant', '发送方式');
+    section.append(labelled('来源分组', group), el('div', 'hint', '单独选择接收目标（不选时使用分组或默认目标）'), targets,
+      labelled('发送方式', mode), el('p', 'hint', '重要来源立即发送，跳过安静时段和定时摘要。路由修改仅影响之后入队的消息。'));
+    body.appendChild(section);
+  }
+  function editableRow(className, values, definitions, onRemove) {
+    const row = el('div', 'automation-row ' + className);
+    definitions.forEach(([role, label, type, max]) => {
+      const input = field(role, values[role] ?? '', label, type || 'text');
+      if (max) input.maxLength = max;
+      if (type === 'number') { input.min = '1'; input.step = '1'; }
+      row.appendChild(labelled(label, input));
+    });
+    const remove = el('button', 'btn-ghost btn-sm', '删除'); remove.type = 'button'; remove.setAttribute('aria-label', '删除此条配置');
+    remove.onclick = () => { row.remove(); markSettingsDirty(); if (onRemove) onRemove(); };
+    row.appendChild(remove); return row;
+  }
+  function appendTarget(value = {}) {
+    const row = editableRow('target-row', value, [['id', '目标 ID', 'text', 32], ['label', '名称', 'text', 80],
+      ['chat_id', '群或频道 Chat ID', 'text', 33], ['thread_id', '话题 ID（可选）', 'number']], refreshRoutingChoices);
+    row.addEventListener('change', (event) => { if (['id', 'label'].includes(event.target?.dataset.role)) refreshRoutingChoices(); }); $('target-list').appendChild(row); return row;
+  }
+  function appendGroup(value = {}) {
+    const row = editableRow('group-row', value, [['id', '分组 ID', 'text', 32], ['label', '分组名称', 'text', 80]], refreshRoutingChoices);
+    const choices = el('div', 'target-choices'); targetChecks(choices, value.target_ids || [], 'group_target');
+    row.insertBefore(choices, row.lastChild); row.addEventListener('change', (event) => { if (['id', 'label'].includes(event.target?.dataset.role)) refreshRoutingChoices(); }); $('group-list').appendChild(row); return row;
+  }
+  function appendGlossary(value = {}) {
+    const row = editableRow('glossary-row', value, [['source', '原词', 'text', 100], ['target', '指定译法', 'text', 200]]);
+    $('glossary-list').appendChild(row); return row;
+  }
+  function renderAutomation(value) {
+    if (!$('target-list')) return;
+    ['target-list', 'group-list', 'glossary-list'].forEach((id) => { $(id).textContent = ''; });
+    (value.targets || []).forEach(appendTarget); (value.groups || []).forEach(appendGroup); (value.ai?.glossary || []).forEach(appendGlossary);
+    const set = (id, next) => { if ($(id)) $(id).value = next; };
+    $('quiet-enabled').checked = value.quiet_hours?.enabled === true;
+    set('quiet-start', value.quiet_hours?.start || '22:00'); set('quiet-end', value.quiet_hours?.end || '08:00');
+    set('quiet-timezone', value.quiet_hours?.timezone || 'Asia/Shanghai');
+    $('digest-enabled').checked = value.digest?.enabled === true; $('digest-ai').checked = value.digest?.ai === true;
+    set('digest-interval', value.digest?.interval_minutes ?? 60); set('digest-max-items', value.digest?.max_items ?? 20);
+    $('alerts-enabled').checked = value.alerts?.enabled === true;
+    fillChoices($('alerts-target'), draftTargets(), value.alerts?.target_id || '', '默认 Chat ID');
+    set('alerts-threshold', value.alerts?.failure_threshold ?? 3); set('alerts-backlog', value.alerts?.backlog_minutes ?? 30);
+    set('alerts-cooldown', value.alerts?.cooldown_minutes ?? 60); set('history-days', value.history_days ?? 30); set('history-limit', value.history_limit ?? 1000);
+    set('ai-input-price', value.ai?.input_price_per_million ?? 0); set('ai-output-price', value.ai?.output_price_per_million ?? 0);
+    set('ai-currency', value.ai?.currency || 'USD');
+  }
+  function collectAutomation() {
+    if (!$('target-list')) return automationCfg;
+    const number = (id, min, max, integer = true) => {
+      const input = $(id), value = Number(input.value);
+      if (!input.value.trim() || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isSafeInteger(value))) {
+        invalidSetting(input, '请输入 ' + min + '–' + max + (integer ? ' 的整数' : ' 的金额'));
+      }
+      return value;
+    };
+    const get = (row, role) => row.querySelector('[data-role=' + role + ']');
+    const validateIds = (rows, label, max) => {
+      if (rows.length > max) invalidSetting(get(rows[max], 'id'), label + '最多 ' + max + ' 项');
+      const ids = new Set();
+      rows.forEach((row) => {
+        const input = get(row, 'id'), id = input.value.trim();
+        if (!/^[a-z][a-z0-9_-]{0,31}$/.test(id) || ['default', 'constructor', 'prototype', '__proto__'].includes(id) || ids.has(id)) {
+          invalidSetting(input, label + ' ID 需为唯一的小写字母开头的标识，可包含数字、下划线和短横线');
+        }
+        ids.add(id);
+        if (!get(row, 'label').value.trim()) invalidSetting(get(row, 'label'), '请填写' + label + '名称');
+      });
+      return ids;
+    };
+    const targetRows = listRows('target-list', 'target-row'); const targetIds = validateIds(targetRows, '目标', 20);
+    const targets = targetRows.map((row) => {
+      const chat = get(row, 'chat_id'), thread = get(row, 'thread_id');
+      if (!/^-?[1-9]\d{0,31}$/.test(chat.value.trim())) invalidSetting(chat, 'Chat ID 需为非零整数，请使用 Telegram 的数字 ID');
+      if (thread.value && (!Number.isSafeInteger(Number(thread.value)) || Number(thread.value) <= 0)) invalidSetting(thread, '话题 ID 需为正整数');
+      return { id: get(row, 'id').value.trim(), label: get(row, 'label').value.trim(), chat_id: chat.value.trim(),
+        ...(thread.value ? { thread_id: Number(thread.value) } : {}) };
+    });
+    const groupRows = listRows('group-list', 'group-row'); const groupIds = validateIds(groupRows, '分组', 50);
+    const groups = groupRows.map((row) => {
+      const inputs = [...row.querySelectorAll('[data-role=group_target]')].filter((input) => input.checked);
+      inputs.forEach((input) => { if (!targetIds.has(input.value)) invalidSetting(input, '分组引用的目标已移除，请重新选择'); });
+      return { id: get(row, 'id').value.trim(), label: get(row, 'label').value.trim(), target_ids: inputs.map((input) => input.value) };
+    });
+    listRows('acct-list', 'acct-row').forEach((row) => {
+      const group = get(row, 'group_id');
+      if (group?.value && !groupIds.has(group.value)) invalidSetting(group, '来源引用的分组已移除，请重新选择');
+      row.querySelectorAll('[data-role=target_id]').forEach((input) => { if (input.checked && !targetIds.has(input.value)) invalidSetting(input, '来源引用的目标已移除，请重新选择'); });
+    });
+    const zone = $('quiet-timezone');
+    try { new Intl.DateTimeFormat('en', { timeZone: zone.value.trim() }).format(); } catch (_) { invalidSetting(zone, '时区无效，请使用 Asia/Shanghai 等 IANA 时区'); }
+    for (const id of ['quiet-start', 'quiet-end']) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test($(id).value)) invalidSetting($(id), '请输入有效的小时和分钟');
+    if ($('quiet-enabled').checked && $('quiet-start').value === $('quiet-end').value) invalidSetting($('quiet-end'), '安静时段的开始和结束不能相同');
+    const alertTarget = $('alerts-target').value;
+    if (alertTarget && !targetIds.has(alertTarget)) invalidSetting($('alerts-target'), '提醒接收目标已移除，请重新选择');
+    const glossary = [], seen = new Set();
+    for (const row of listRows('glossary-list', 'glossary-row')) {
+      const source = get(row, 'source'), target = get(row, 'target');
+      if (!source.value.trim() || seen.has(source.value.trim()) || glossary.length >= 100) invalidSetting(source, '术语需填写且不能重复，最多 100 项');
+      if (!target.value.trim()) invalidSetting(target, '请填写指定译法');
+      glossary.push({ source: source.value.trim(), target: target.value.trim() }); seen.add(source.value.trim());
+    }
+    const currency = $('ai-currency').value.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) invalidSetting($('ai-currency'), '币种需为 USD、CNY 等三个大写字母');
+    return { history_days: number('history-days', 1, 365), history_limit: number('history-limit', 100, 5000), targets, groups,
+      quiet_hours: { enabled: $('quiet-enabled').checked, start: $('quiet-start').value, end: $('quiet-end').value, timezone: zone.value.trim() },
+      digest: { enabled: $('digest-enabled').checked, interval_minutes: number('digest-interval', 5, 1440), max_items: number('digest-max-items', 2, 50), ai: $('digest-ai').checked },
+      alerts: { enabled: $('alerts-enabled').checked, target_id: alertTarget, failure_threshold: number('alerts-threshold', 1, 100),
+        backlog_minutes: number('alerts-backlog', 1, 10080), cooldown_minutes: number('alerts-cooldown', 1, 10080) },
+      ai: { glossary, input_price_per_million: number('ai-input-price', 0, 100000, false), output_price_per_million: number('ai-output-price', 0, 100000, false), currency } };
+  }
+  for (const [id, add] of [['btn-add-target', appendTarget], ['btn-add-group', appendGroup], ['btn-add-glossary', appendGlossary]]) {
+    if ($(id)) $(id).onclick = () => { const row = add(); row.querySelector('input').focus(); markSettingsDirty(); refreshRoutingChoices(); };
+  }
+
+  const filterReasons = { 'repost-disabled': '未选择转推类型', 'reply-disabled': '未选择回复类型', 'quote-disabled': '未选择引用类型',
+    'original-disabled': '未选择原创类型', 'excluded-keyword': '命中了排除关键词', 'required-keyword-missing': '没有命中包含关键词' };
+  function addRulePreview(policy, row) {
+    const section = el('div', 'rule-preview');
+    const text = el('textarea'); text.rows = 3; text.maxLength = 20000; text.placeholder = '粘贴一段样例正文，检查当前筛选草稿';
+    text.setAttribute('aria-label', '规则预演样例'); text.dataset.preview = 'true';
+    const kind = select('preview-kind', [['original', '原创'], ['repost', '转推'], ['reply', '回复'], ['quote', '引用']], 'original', '样例类型'); kind.dataset.preview = 'true';
+    const button = el('button', 'btn-ghost btn-sm', '预演当前规则'); button.type = 'button';
+    const result = el('div', 'query-result hidden'); result.setAttribute('role', 'status'); result.setAttribute('aria-live', 'polite');
+    let previewRequest = 0;
+    const invalidatePreview = () => {
+      previewRequest++;
+      result.textContent = ''; result.classList.add('hidden');
+      button.disabled = configSaveInFlight;
+    };
+    row.addEventListener('input', invalidatePreview);
+    row.addEventListener('change', invalidatePreview);
+    button.onclick = async () => {
+      const generation = panelGeneration;
+      const request = ++previewRequest;
+      const current = () => generation === panelGeneration && request === previewRequest && section.isConnected;
+      if (!text.value.trim()) { result.textContent = '请先输入样例正文'; result.classList.remove('hidden'); text.focus(); return; }
+      const get = (role) => row.querySelector('[data-role=' + role + ']');
+      const filters = { include: get('include').value.split(/[,，]/).map((word) => word.trim()).filter(Boolean),
+        exclude: get('exclude').value.split(/[,，]/).map((word) => word.trim()).filter(Boolean) };
+      for (const key of ['originals', 'reposts', 'replies', 'quotes']) filters[key] = get(key).checked;
+      button.disabled = true; result.textContent = '正在预演…'; result.classList.remove('hidden');
+      try {
+        const response = await api('POST', 'api/rules/preview', { text: text.value, kind: kind.value, filters }, { generation });
+        if (!current()) return;
+        result.textContent = response.matched ? '会发送：符合当前筛选规则' : '会过滤：' + (filterReasons[response.reason] || response.reason || '不符合当前规则');
+        if (response.matched && response.parts?.length) {
+          const preview = el('details', 'help-details'); preview.appendChild(el('summary', '', '查看推送预览（' + response.parts.length + ' 部分）'));
+          response.parts.forEach((part) => preview.appendChild(el('pre', 'message-body', part.text || part.caption || '媒体部分')));
+          result.appendChild(preview);
+        }
+      } catch (error) { if (current()) result.textContent = error.message; }
+      finally { if (current()) button.disabled = configSaveInFlight; }
+    };
+    section.append(labelled('规则预演', text), labelled('样例类型', kind), button,
+      el('p', 'hint', '使用尚未保存的筛选条件，只预览，不采集、不发送。'), result); policy.appendChild(section);
+  }
+
+  let messageOffset = 0, messageRequest = 0;
+  const messageLimit = 25;
+  const messageStatusLabels = { pending: '待发送', partial: '部分发送', failed: '发送失败', sent: '已发送', filtered: '被过滤',
+    duplicate: '重复内容', skipped: '已跳过', scheduled: '等待计划时间', sending: '发送中' };
+  function renderMessageSources() {
+    const input = $('message-source'); if (!input) return;
+    const selected = input.value; fillChoices(input, accountsCfg.map((account) => ({ id: accountKey(account), label: accountLabel(account) })), selected, '全部来源');
+  }
+  function dateText(value) { const date = new Date(value); return Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN', { hour12: false }) : '时间未记录'; }
+  function messageCard(item) {
+    const card = el('article', 'message-card'); card.dataset.status = item.status;
+    const header = el('div', 'message-card-heading');
+    const source = accountsCfg.find((account) => accountKey(account) === item.source);
+    header.append(el('strong', '', source ? accountLabel(source) : item.source || '来源'), el('span', 'source-badge', messageStatusLabels[item.status] || item.status));
+    card.append(header, el('div', 'hint', dateText(item.at) + ' · ID ' + item.id), el('p', 'message-body', item.text || '此记录未保留正文'));
+    if (item.reason) card.appendChild(el('p', 'hint', filterReasons[item.reason] || item.reason));
+    (item.targets || []).forEach((target) => card.appendChild(el('div', 'message-target',
+      (target.label || target.chat_id || '默认目标') + (target.thread_id ? ' / 话题 ' + target.thread_id : '') + ' · '
+      + (messageStatusLabels[target.status] || target.status || '待发送')
+      + (Number.isSafeInteger(target.total) ? ' · 已确认 ' + (target.next || 0) + '/' + target.total + ' 部分' : ''))));
+    const actions = el('div', 'inline-actions');
+    try {
+      const url = new URL(item.url);
+      if (url.protocol === 'https:' && ['x.com', 'twitter.com', 'www.x.com', 'www.twitter.com'].includes(url.hostname) && !url.username && !url.password) {
+        const link = el('a', 'btn-ghost btn-sm', '查看原文'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; actions.appendChild(link);
+      }
+    } catch (_) {}
+    if (['pending', 'partial', 'failed', 'scheduled'].includes(item.status)) {
+      for (const [action, label] of [['retry', '恢复投递'], ['skip', '跳过']]) {
+        const button = el('button', 'btn-ghost btn-sm', label); button.type = 'button';
+        button.onclick = async () => {
+          const generation = panelGeneration; button.disabled = true;
+          try {
+            const snapshot = await api('GET', 'api/status', undefined, { generation });
+            if (snapshot.paused !== true || snapshot.status?.controlPending) throw new Error('请先暂停监控，等待正在发送的请求结束后再处理队列');
+            const batchSize = Math.max(1, ...(item.targets || []).map((target) => target.batch_size || 1));
+            const confirmation = batchSize > 1 ? '这会跳过整份摘要（' + batchSize + ' 条）及共享这些投递的来源；已发送部分无法撤回。确认跳过？'
+              : '跳过该消息及其所在摘要中尚未完成的投递？已发送部分无法撤回，此操作不会在恢复监控后补发。';
+            if (action === 'skip' && !window.confirm(confirmation)) { button.disabled = false; return; }
+            await api('POST', 'api/messages/action', { key: item.key, action, confirmation: true }, { generation });
+            toast(action === 'retry' ? '已恢复待投递状态；恢复监控后按计划继续未确认部分' : '已跳过并保留操作记录');
+            await loadMessages(false);
+          } catch (error) { if (generation === panelGeneration) { toast(error.message, 'err'); button.disabled = false; } }
+        };
+        actions.appendChild(button);
+      }
+    }
+    card.appendChild(actions); return card;
+  }
+  async function loadMessages(reset = true) {
+    if (!$('message-result')) return;
+    if (reset) messageOffset = 0;
+    const sequence = ++messageRequest, generation = panelGeneration, result = $('message-result');
+    result.setAttribute('aria-busy', 'true');
+    const query = [['status', $('message-status').value], ['source', $('message-source').value], ['q', $('message-query').value.trim()],
+      ['offset', messageOffset], ['limit', messageLimit]];
+    const from = $('message-from')?.value, to = $('message-to')?.value;
+    if (from && to && from > to) { result.textContent = '开始日期不能晚于结束日期'; result.setAttribute('aria-busy', 'false'); return; }
+    if (from) query.push(['from', new Date(from + 'T00:00:00').getTime()]);
+    if (to) query.push(['to', new Date(to + 'T23:59:59.999').getTime()]);
+    const params = query.map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&');
+    try {
+      const response = await api('GET', 'api/messages?' + params, undefined, { generation });
+      if (sequence !== messageRequest) return;
+      result.textContent = '';
+      (response.items || []).forEach((item) => result.appendChild(messageCard(item)));
+      if (!response.items?.length) result.textContent = '没有符合条件的消息。历史记录从启用此版本后开始积累。';
+      $('message-page').textContent = '共 ' + (response.total || 0) + ' 条 · 第 ' + (Math.floor(messageOffset / messageLimit) + 1) + ' 页';
+      $('message-prev').disabled = messageOffset === 0; $('message-next').disabled = messageOffset + messageLimit >= response.total;
+      $('btn-refresh-messages').textContent = '刷新消息';
+    } catch (error) { if (sequence === messageRequest && generation === panelGeneration) result.textContent = '查询失败：' + error.message; }
+    finally { if (sequence === messageRequest) result.setAttribute('aria-busy', 'false'); }
+  }
+  if ($('btn-refresh-messages')) {
+    $('btn-refresh-messages').onclick = () => loadMessages(false); $('btn-search-messages').onclick = () => loadMessages();
+    $('message-prev').onclick = () => { messageOffset = Math.max(0, messageOffset - messageLimit); return loadMessages(false); };
+    $('message-next').onclick = () => { messageOffset += messageLimit; return loadMessages(false); };
+    $('message-query').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); loadMessages(); } });
+  }
+  if ($('btn-refresh-alerts')) $('btn-refresh-alerts').onclick = async () => {
+    const generation = panelGeneration, button = $('btn-refresh-alerts'), result = $('alerts-result');
+    button.disabled = true; result.setAttribute('aria-busy', 'true');
+    try {
+      const response = await api('GET', 'api/alerts', undefined, { generation });
+      result.textContent = '';
+      const active = (response.conditions || []).filter((condition) => condition.active);
+      if (active.length) result.appendChild(el('p', 'hint', '当前有 ' + active.length + ' 项异常，未达到阈值的异常暂不发送提醒。'));
+      for (const item of response.items || []) {
+        const card = el('article', 'message-card'); card.dataset.status = item.type === 'recovery' ? 'sent' : 'failed';
+        card.append(el('strong', '', ({ failure: '异常提醒', reminder: '异常持续', recovery: '已恢复' })[item.type] || '提醒'),
+          el('p', 'message-body', item.message), el('div', 'hint', dateText(item.at) + ' · '
+            + (item.status === 'sent' ? '通知已发送' : item.status === 'dismissed' ? '已取消待发通知' : '通知待发送')
+            + (item.attempts ? ' · 已尝试 ' + item.attempts + ' 次' : '')));
+        if (item.blocked) card.appendChild(el('p', 'hint', '提醒发送受限，请检查当前运行状态和接收目标。'));
+        if (item.status === 'pending') {
+          const dismiss = el('button', 'btn-ghost btn-sm', '取消待发提醒'); dismiss.type = 'button';
+          dismiss.onclick = async () => {
+            if (!window.confirm('取消这条待发提醒？已经发出的请求无法撤回；若故障持续，后续检查仍可能产生新的提醒。')) return;
+            dismiss.disabled = true;
+            try {
+              await api('POST', 'api/alerts/dismiss', { id: item.id, confirmation: true }, { generation });
+              await $('btn-refresh-alerts').onclick();
+            } catch (error) { if (generation === panelGeneration) { toast(error.message, 'err'); dismiss.disabled = false; } }
+          };
+          card.appendChild(dismiss);
+        }
+        result.appendChild(card);
+      }
+      if (!response.items?.length) result.appendChild(el('p', 'hint', active.length ? '异常尚未达到提醒阈值。' : '暂无异常与恢复记录。'));
+    } catch (error) { if (generation === panelGeneration) result.textContent = '读取提醒失败：' + error.message; }
+    finally { if (generation === panelGeneration) { button.disabled = false; result.setAttribute('aria-busy', 'false'); } }
+  };
+  if ($('btn-refresh-usage')) $('btn-refresh-usage').onclick = async () => {
+    const generation = panelGeneration, button = $('btn-refresh-usage'), result = $('ai-usage-result');
+    button.disabled = true; result.classList.remove('hidden'); result.textContent = '正在读取用量…';
+    try {
+      const response = await api('GET', 'api/ai/usage', undefined, { generation });
+      const totals = response.totals || {};
+      result.textContent = '';
+      const grid = el('dl', 'usage-grid');
+      for (const [label, value] of [['请求次数', totals.requests || 0], ['成功 / 失败', (totals.success || 0) + ' / ' + (totals.error || 0)],
+        ['输入 token', totals.inputTokens || 0], ['输出 token', totals.outputTokens || 0], ['缺少用量的请求', totals.unknownUsage || 0],
+        ['未配置计价的请求', totals.unpricedUsage || 0], ['结果尚未确认', response.pending || 0]]) {
+        const pair = el('div'); pair.append(el('dt', '', label), el('dd', '', String(value))); grid.appendChild(pair);
+      }
+      result.appendChild(grid);
+      const costs = Object.entries(totals.costs || {});
+      result.appendChild(el('p', 'hint', costs.length ? '已知用量费用估算：' + costs.map(([currency, cost]) => Number(cost).toFixed(6) + ' ' + currency).join(' · ')
+        : '暂无可计价的用量。请填写服务商单价；缺少用量或单价时不会生成完整费用估算。'));
+      if (response.days?.length) {
+        const details = el('details', 'help-details'); details.appendChild(el('summary', '', '每日用量（最近 ' + (response.retentionDays || 90) + ' 天）'));
+        for (const day of response.days.slice().reverse().slice(0, 90)) details.appendChild(el('div', 'usage-day', day.date + ' · ' + (day.requests || 0)
+          + ' 次请求 · 输入 ' + (day.inputTokens || 0) + ' / 输出 ' + (day.outputTokens || 0) + ' token'));
+        result.appendChild(details);
+      }
+    } catch (error) { if (generation === panelGeneration) result.textContent = '读取用量失败：' + error.message; }
+    finally { if (generation === panelGeneration) button.disabled = configSaveInFlight; }
+  };
   function makeAcctRow(a) {
     const existing = !!(a?.username || a?.list_id || a?.query);
     a = a || { username: '', fetch_count: 10, check_interval: 300 };
@@ -1111,6 +1464,8 @@
     const include = field('include', (filters.include || []).join(', '), '包含关键词'); include.placeholder = '任一包含词，用逗号分隔'; include.maxLength = 3030;
     const exclude = field('exclude', (filters.exclude || []).join(', '), '排除关键词'); exclude.placeholder = '任一排除词，用逗号分隔'; exclude.maxLength = 3030;
     policy.append(labelled('包含关键词', include), labelled('排除关键词', exclude)); body.appendChild(policy);
+    addRulePreview(policy, row);
+    addSourceRouting(body, a);
     const test = el('button', 'btn-ghost btn-sm source-query', '测试此来源'); test.type = 'button'; test.setAttribute('data-query', 'true');
     test.onclick = () => { const identity = name.value.trim(); const selectedType = type.value; const selectedMode = mode.value;
       return runXQuery(test, 'api/test/collector', () => {
@@ -1186,7 +1541,12 @@
       ['originals', 'reposts', 'replies', 'quotes'].forEach((key) => { filters[key] = get(key).checked; });
       const source = type === 'user' ? { username: value.replace(/^@/, ''), source_type: 'user', timeline_mode: get('mode').value }
         : type === 'list' ? { source_type: 'list', list_id: value } : { source_type: 'search', query: value };
-      out.push({ ...source, fetch_count: Number(get('fc').value), check_interval: Number(get('iv').value), filters });
+      const group = get('group_id')?.value || '';
+      const targets = [...r.querySelectorAll('[data-role=target_id]')].filter((input) => input.checked).map((input) => input.value);
+      const deliveryMode = get('delivery_mode')?.value || 'instant';
+      out.push({ ...source, fetch_count: Number(get('fc').value), check_interval: Number(get('iv').value), filters,
+        ...(group ? { group_id: group } : {}), ...(targets.length ? { target_ids: targets } : {}),
+        ...(deliveryMode !== 'instant' ? { delivery_mode: deliveryMode } : {}) });
     });
     return out;
   }
@@ -1195,12 +1555,13 @@
   };
   $('settings').addEventListener('input', (e) => {
     if (!e.target || !e.target.matches('input, select')) return;
+    if (e.target.dataset.preview === 'true') return;
     if (AI_FIELDS.includes(e.target.id)) clearAiTest();
-    if (e.target.closest('#acct-list') || e.target.closest('#session-list')
+    if (e.target.closest('#acct-list') || e.target.closest('#session-list') || e.target.closest('.automation-editor')
       || ['tg_chat_id', 'media_mode', 'enrichment_mode', 'enrichment_limit', ...SECRET_FIELDS, ...AI_FIELDS].includes(e.target.id)) markSettingsDirty();
   });
   $('settings').addEventListener('change', (e) => {
-    if (e.target?.matches('select') && e.target.id !== 'settings-category') markSettingsDirty();
+    if (e.target?.matches('select') && e.target.id !== 'settings-category' && e.target.dataset.preview !== 'true') markSettingsDirty();
   });
 
   function renderSessionRows(sessions, flags = {}) {
@@ -1451,7 +1812,7 @@
       enrichment_limit: Number($('enrichment_limit').value), x_sessions: sessions.metadata, x_session_secrets: sessions.secrets,
       ai_translation_enabled: $('ai_translation_enabled').checked,
       ai_base_url: $('ai_base_url').value.trim(), ai_model: $('ai_model').value.trim(),
-      clear_ai_api_key: $('clear_ai_api_key').checked };
+      clear_ai_api_key: $('clear_ai_api_key').checked, automation: collectAutomation() };
     if (Number.isSafeInteger(configRevision)) p.config_revision = configRevision;
     const at = $('auth_token').value.trim(), ct = $('ct0').value.trim(), bt = $('tg_bot_token').value.trim();
     if (at) p.auth_token = at; if (ct) p.ct0 = ct; if (bt) p.tg_bot_token = bt;
@@ -1461,6 +1822,7 @@
   function setConfigEditorDisabled(disabled) {
     const selector = '#tg_chat_id, #auth_token, #ct0, #tg_bot_token, #ai_translation_enabled, #ai_base_url, #ai_model, #ai_api_key, #clear_ai_api_key, #acct-list input, #acct-list select, #acct-list button, #session-list input, #session-list button, #media_mode, #enrichment_mode, #enrichment_limit, #btn-add-session, #btn-list-import, #btn-add-acct, #btn-detect-collector, #btn-save';
     $('settings').querySelectorAll(selector).forEach((control) => { control.disabled = disabled; });
+    $('settings').querySelectorAll('.automation-editor input, .automation-editor select, .automation-editor button, .rule-preview textarea, .rule-preview button').forEach((control) => { control.disabled = disabled; });
     $('btn-detect-collector').disabled = disabled || collectorDetectInFlight;
     renderAiTestControl();
     renderQueryControls();
@@ -1660,11 +2022,13 @@
     if (controlInFlight) return;
     controlInFlight = true;
     $('btn-pause').disabled = true; $('btn-resume').disabled = true;
+    if ($('btn-pause-queue')) $('btn-pause-queue').disabled = true;
     try {
       const r = await api('POST', 'api/control', { action });
       statusData.paused = !!r.paused;
       statusData.controlPending = false;
       renderTop();
+      if (action === 'pause') toast('监控已暂停；等待在途请求结束后即可处理队列');
     } catch (e) {
       if (e.controlPending) {
         statusData.paused = true;
@@ -1674,10 +2038,11 @@
       }
       toast(e.message, 'err');
     }
-    finally { controlInFlight = false; $('btn-pause').disabled = false; $('btn-resume').disabled = false; }
+    finally { controlInFlight = false; $('btn-pause').disabled = false; $('btn-resume').disabled = false; if ($('btn-pause-queue')) $('btn-pause-queue').disabled = false; }
   }
   $('btn-pause').onclick = () => setPaused('pause');
   $('btn-resume').onclick = () => setPaused('resume');
+  if ($('btn-pause-queue')) $('btn-pause-queue').onclick = () => setPaused('pause');
 
   function clearPasswordForm() {
     ['old_pw', 'new_pw', 'new_pw2'].forEach((id) => { if ($(id)) { $(id).value = ''; refreshReveal(id); } });

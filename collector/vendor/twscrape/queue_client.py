@@ -187,7 +187,7 @@ def dump_rep(rep: Response):
 
     msg = []
     msg.append(f"{count:,d} - {req_id(rep)}")
-    msg.append(f"{rep.status_code} {rep.request.method} {rep.request.url}")
+    msg.append(f"{rep.status_code} {rep.request.method if rep.request else '?'} {rep.url}")
     msg.append("\n")
     # msg.append("\n".join([str(x) for x in list(rep.request.headers.items())]))
     msg.append("\n".join([str(x) for x in list(rep.headers.items())]))
@@ -267,13 +267,15 @@ class QueueClient:
         if self.debug:
             dump_rep(rep)
 
-        if "text/html" in rep.headers.get("content-type", "") and rep.status_code >= 400:
+        html_error = "text/html" in rep.headers.get("content-type", "") and rep.status_code >= 400
+        rate_limited_429 = rep.status_code == 429
+        if html_error and not rate_limited_429:
             src = "Cloudflare" if "cf-ray" in rep.headers else "HTML"
             msg = f"Blocked by {src}: {rep.status_code} - {req_id(rep)}"
             # Cloudflare blocks the httpx TLS fingerprint on some ops (UserByRestId), see #337
             backend = getattr(self.ctx.clt, "backend", None) if self.ctx else None
             if src == "Cloudflare" and backend == "httpx":
-                msg += "; retry with TWS_HTTP_BACKEND=curl (pip install 'twscrape[curl]')"
+                msg += "; retry with TWS_HTTP_BACKEND=curl or unset it"
 
             logger.warning(msg)
             raise AbortReqError(msg)
@@ -311,12 +313,21 @@ class QueueClient:
             raise HandledError()
 
         # no way to check is account banned in direct way, but this check should work
-        if has_error(errors, "(88) Rate limit exceeded") and limit_remaining > 0:
+        rate_limited = has_error(errors, "(88) Rate limit exceeded") and not has_data(rep, res)
+        if rate_limited and limit_remaining > 0 and not rate_limited_429:
             logger.warning(f"Ban detected: {request_log}")
             await self._close_ctx(-1, inactive=True, msg=err_msg)
             raise HandledError()
 
-        if has_error(errors, "(326) Authorization: Denied by access control"):
+        # rate limit without x-rate-limit-* headers: https://github.com/vladkens/twscrape/issues/351
+        if rate_limited_429 or rate_limited:
+            logger.debug(f"Rate limited: {request_log}")
+            await self._close_ctx(limit_reset if limit_reset > utc.ts() else utc.ts() + 60 * 15)
+            raise HandledError()
+
+        # https://github.com/vladkens/twscrape/issues/211
+        suspended = has_error(errors, "(64) Your account is suspended")
+        if suspended or has_error(errors, "(326) Authorization: Denied by access control"):
             logger.warning(f"Ban detected: {request_log}")
             await self._close_ctx(-1, inactive=True, msg=err_msg)
             raise HandledError()
@@ -427,8 +438,10 @@ class QueueClient:
                 # retry with new account
                 continue
             except XClIdAccountError as e:
+                # X serves the logged-out app when the cookies no longer authenticate:
+                # the API answers 401 "(32) Could not authenticate you" to the same session
                 logger.warning(self._format_ctx_error(ctx, e))
-                await self._close_ctx(utc.ts() + 60 * 15)
+                await self._close_ctx(inactive=True, msg=str(e))
                 continue
             except XClIdParseError as e:
                 logger.error(

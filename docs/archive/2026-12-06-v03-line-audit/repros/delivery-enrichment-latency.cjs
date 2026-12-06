@@ -1,0 +1,13 @@
+'use strict';
+const path=require('node:path');const root=path.resolve(__dirname, '../../../..');
+const {createOutbox}=require(path.join(root,'lib/outbox'));const {defaults}=require(path.join(root,'lib/automation-settings'));const {destination}=require(path.join(root,'lib/delivery-policy'));
+const cfg={tg_chat_id:'1',paused:false,enrichment_mode:'detail',accounts:['alice','bob'].map(username=>({username,check_interval:30,fetch_count:10})),automation:defaults(),revision:1,persisted:true};
+const secrets={auth_token:'synthetic-auth',ct0:'synthetic-ct0',tg_bot_token:'synthetic-bot'};const target={chat_id:'1',destination:destination({chat_id:'1'},secrets)};
+const files=new Map();const store={readState:n=>files.has(n)?{status:'ok',value:structuredClone(files.get(n))}:{status:'missing'},writeJSON:(n,v)=>files.set(n,structuredClone(v))};
+const box=createOutbox(store,200);box.baseline('alice',['1'],'1');box.baseline('bob',['1'],'1');box.capture('alice',[{id:'2',text:'already queued'}],target.destination,null,'2',{targets:[target]});box.prepareRoutes('alice',['2'],target.destination,[{kind:'text',text:'already planned'}]);
+const status={accounts:{}};const put=(file,exports)=>{const id=require.resolve(path.join(root,file));require.cache[id]={id,filename:id,loaded:true,exports};};
+put('lib/store',store);put('lib/config',{LIMITS:{MAX_SENT:200},getConfig:()=>cfg,getSecrets:()=>secrets,validRevision:Number.isSafeInteger});put('lib/runtime',{blocked:()=>null,status:()=>({mode:'live'})});put('lib/state',{getStatus:()=>status,setStatus:p=>Object.assign(status,p),setAccount:(k,p)=>{status.accounts[k]={...status.accounts[k],...p};},log(){},pruneAccounts(){},pushHistory(){},addPush(){}});put('lib/alerts',{createAlerts:()=>({observe(){},async dispatch(){}})});
+let release,started;const waiting=new Promise(r=>release=r),secondStarted=new Promise(r=>started=r);const order=[];
+put('lib/twscrape',{async fetchTweets({username}){order.push('collect:'+username);if(username==='bob'){started();await waiting;}return{ok:true,tweets:[],coverage:{complete:true,reachedSince:true,exhausted:true,newestId:null}};}});
+let sends=0;put('lib/telegram',{async sendTweetPart(){sends++;order.push('send');return{ok:true};}});
+(async()=>{const task=require(path.join(root,'lib/worker')).tick({waitForDelivery:false});await secondStarted;const whileSecondPending=sends;release();await task;await new Promise(r=>setTimeout(r,550));console.log(JSON.stringify({enrichment:'detail',alreadyFrozenPlan:true,whileSecondCollectionPending:whileSecondPending,afterCollections:sends,order}));})().catch(e=>{console.error(e);process.exitCode=1;});

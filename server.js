@@ -14,6 +14,8 @@ const store = require('./lib/store');
 const auth = require('./lib/auth');
 const collector = require('./lib/twscrape');
 const translation = require('./lib/translation');
+const { filterTweet, ruleVersion } = require('./lib/tweet-filter');
+const telegram = require('./lib/telegram');
 const state = require('./lib/state');
 const worker = require('./lib/worker');
 const runtime = require('./lib/runtime');
@@ -344,7 +346,7 @@ app.get('/api/config', requireAuth, (req, res) => {
   const s = cfgmod.getSecrets();
   syncConfigRevision(cfg);
   res.json({
-    tg_chat_id: cfg.tg_chat_id, accounts: publicAccounts(cfg.accounts),
+    tg_chat_id: cfg.tg_chat_id, accounts: publicAccounts(cfg.accounts), automation: cfg.automation,
     media_mode: cfg.media_mode, enrichment_mode: cfg.enrichment_mode, enrichment_limit: cfg.enrichment_limit,
     x_sessions: cfg.x_sessions || [],
     ai_translation_enabled: cfg.ai_translation_enabled === true,
@@ -386,14 +388,19 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
   }
   const nextKeys = new Set(accounts.map(cfgmod.sourceKey));
   const removedSources = cur.accounts.filter((source) => !nextKeys.has(cfgmod.sourceKey(source)));
-  if (removedSources.length && b.discard_removed_pending !== true) {
+  if (removedSources.length) {
     // Read the worker's current outbox, not the browser's potentially stale
     // status snapshot. This check and the configuration commit are synchronous.
-    const pending = diagnostics().pendingCounts || {};
+    const diagnostic = diagnostics();
+    // A failed write can leave captured messages only in an uncommitted
+    // candidate. Never interpret the old committed counts as an empty queue.
+    if (diagnostic.outboxReady !== true) return res.status(503).json({ ok: false, code: 'OUTBOX_NOT_READY',
+      error: '待发送队列仍有未确认的存储事务，请恢复存储并等待队列恢复后再删除或替换来源' });
+    const pending = diagnostic.pendingCounts || {};
     const affected = removedSources.map((source) => ({
       source_key: cfgmod.sourceKey(source), pendingCount: pending[cfgmod.sourceKey(source)] || 0,
     })).filter((source) => source.pendingCount > 0);
-    if (affected.length) return res.status(409).json({ ok: false, code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION',
+    if (affected.length && b.discard_removed_pending !== true) return res.status(409).json({ ok: false, code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION',
       error: '删除或替换的来源仍有待发送消息，请确认移除这些队列后再保存', removed_pending: affected });
   }
   let tg_chat_id = cur.tg_chat_id;
@@ -432,6 +439,10 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
         || /[\s\x00-\x1f\x7f]/.test(b.ai_api_key.trim())))) {
     return res.status(400).json({ ok: false, error: 'AI 翻译配置无效：请检查开关、HTTPS API 地址、模型和 API Key' });
   }
+  const automation = b.automation === undefined ? cur.automation : b.automation;
+  if (!cfgmod.validAutomationConfig({ automation, accounts })) {
+    return res.status(400).json({ ok: false, error: '自动化配置无效，请检查目标、分组引用、时间策略与 AI 设置' });
+  }
   const ai_translation_enabled = b.ai_translation_enabled ?? (cur.ai_translation_enabled === true);
   const ai_base_url = b.ai_base_url ?? cur.ai_base_url ?? AI_DEFAULTS.ai_base_url;
   const ai_model = b.ai_model ?? cur.ai_model ?? AI_DEFAULTS.ai_model;
@@ -440,12 +451,12 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
     return res.status(400).json({ ok: false, error: '清除和设置 AI API Key 不能同时提交' });
   }
   if (sec.ai_api_key && ai_base_url !== (cur.ai_base_url ?? AI_DEFAULTS.ai_base_url)
-      && !newAiKey && !(b.clear_ai_api_key && !ai_translation_enabled)) {
+      && !newAiKey && !(b.clear_ai_api_key && !ai_translation_enabled && !automation?.digest?.ai)) {
     return res.status(400).json({ ok: false, error: '更换 AI API 地址时请重新填写 API Key，或关闭翻译并清除已保存的 Key' });
   }
   ns.ai_api_key = b.clear_ai_api_key ? '' : (newAiKey || sec.ai_api_key || '');
-  if (ai_translation_enabled && (!ai_model || !ns.ai_api_key)) {
-    return res.status(400).json({ ok: false, error: '启用 AI 翻译需要填写模型和 API Key' });
+  if ((ai_translation_enabled || automation?.digest?.ai) && (!ai_model || !ns.ai_api_key)) {
+    return res.status(400).json({ ok: false, error: '启用 AI 翻译或摘要需要填写模型和 API Key' });
   }
   const updateSecret = (key, label) => {
     if (typeof b[key] !== 'string' || !b[key].trim()) return;
@@ -457,7 +468,7 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
   updateSecret('ct0', 'ct0');
   updateSecret('tg_bot_token', 'Telegram Bot Token');
   const nextRevision = cfgmod.nextRevision(currentRevision);
-  const nextConfig = { tg_chat_id, paused: cur.paused, accounts, revision: nextRevision,
+  const nextConfig = { tg_chat_id, paused: cur.paused, accounts, revision: nextRevision, ...(automation === undefined ? {} : { automation }),
     ai_translation_enabled, ai_base_url, ai_model, x_sessions,
     media_mode: b.media_mode ?? cur.media_mode ?? 'links',
     enrichment_mode: b.enrichment_mode ?? cur.enrichment_mode ?? 'off',
@@ -474,7 +485,61 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
   // worker 的 generation 负责取消旧任务；对外版本必须使用已落盘值。
   worker.configChanged(nextRevision, { paused: nextConfig.paused });
   // 回传服务端最终采用的值，便于前端核对被静默保留的字段
-  res.json({ ok: true, accounts: publicAccounts(accounts), tg_chat_id, ai_translation_enabled, ai_base_url, ai_model, warnings });
+  res.json({ ok: true, accounts: publicAccounts(accounts), tg_chat_id, automation: cfgmod.normalizeAutomation(automation), ai_translation_enabled, ai_base_url, ai_model, warnings });
+});
+
+// Message inspection and rule preview never initiate collection or delivery.
+app.get('/api/messages', requireAuth, (req, res) => {
+  const allowed = ['status', 'source', 'q', 'offset', 'limit', 'from', 'to'];
+  if (Object.entries(req.query).some(([key, value]) => !allowed.includes(key) || typeof value !== 'string' || value.length > 300)
+      || ['offset', 'limit', 'from', 'to'].some((key) => req.query[key] !== undefined && (!/^\d{1,15}$/.test(req.query[key]) || !Number.isSafeInteger(Number(req.query[key]))))
+      || (req.query.status && !['pending', 'partial', 'failed', 'sent', 'filtered', 'duplicate', 'skipped'].includes(req.query.status))) {
+    return res.status(400).json({ ok: false, error: '消息查询参数无效' });
+  }
+  boundedJson(res, worker.getMessages(req.query));
+});
+app.post('/api/messages/action', requireAuth, requireCsrf, (req, res) => {
+  const body = req.body || {};
+  if (Array.isArray(body) || Object.keys(body).some((key) => !['key', 'action', 'confirmation'].includes(key))
+      || typeof body.key !== 'string' || body.key.length > 120 || body.key.split('|').length !== 2
+      || !require('./lib/outbox').validSource(body.key.split('|')[0]) || !/^\d{1,32}$/.test(body.key.split('|')[1])
+      || !['retry', 'skip'].includes(body.action) || body.confirmation !== true) {
+    return res.status(400).json({ ok: false, error: '消息操作参数无效，需明确确认操作' });
+  }
+  try {
+    const result = worker.messageAction(body.key, body.action, body.confirmation);
+    res.status(result.ok ? 200 : 409).json(result);
+  } catch (error) {
+    if (error.code === 'NOT_FOUND') return res.status(404).json({ ok: false, error: error.message });
+    throw error;
+  }
+});
+app.get('/api/alerts', requireAuth, (req, res) => { boundedJson(res, worker.getAlerts()); });
+app.post('/api/alerts/dismiss', requireAuth, requireCsrf, (req, res) => {
+  const body = req.body;
+  if (!body || Array.isArray(body) || Object.keys(body).some((key) => !['id', 'confirmation'].includes(key))
+      || typeof body.id !== 'string' || !/^[a-f0-9-]{36}$/.test(body.id) || body.confirmation !== true) {
+    return res.status(400).json({ ok: false, error: '提醒操作无效，需明确确认' });
+  }
+  try { const result = worker.dismissAlert(body.id); res.status(result.ok ? 200 : 409).json(result); }
+  catch (error) { if (error.code === 'NOT_FOUND') return res.status(404).json({ ok: false, error: '提醒不存在' }); throw error; }
+});
+app.get('/api/ai/usage', requireAuth, (req, res) => { boundedJson(res, require('./lib/ai-usage').getUsage()); });
+app.post('/api/rules/preview', requireAuth, requireCsrf, (req, res) => {
+  const { text, kind = 'original', filters = {} } = req.body || {};
+  if (!req.body || Array.isArray(req.body) || Object.keys(req.body).some((key) => !['text', 'kind', 'filters'].includes(key))
+      || typeof text !== 'string' || !text.trim() || text.length > 100000 || !text.isWellFormed()
+      || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)
+      || !['original', 'repost', 'reply', 'quote'].includes(kind)
+      || !cfgmod.validAccounts([{ username: 'preview', filters }])) {
+    return res.status(400).json({ ok: false, error: '预演样例或筛选规则无效' });
+  }
+  const tweet = { id: '1', text, is_rt: kind === 'repost', relations: {
+    replyToId: kind === 'reply' ? '2' : null, quoteId: kind === 'quote' ? '2' : null,
+    repostId: kind === 'repost' ? '2' : null, editIds: [] } };
+  const reason = filterTweet(tweet, filters);
+  boundedJson(res, { ok: true, matched: reason === null, reason, ruleVersion: ruleVersion(filters),
+    parts: telegram.planTweet(tweet, 'preview') });
 });
 
 // ===== 状态 / 日志 / 控制 / 测试 =====

@@ -26,6 +26,41 @@ const page = (entries = [], extra = [], cursor = 'next') => ({ data: { user: { r
 const parse = (data) => parseTimelinePage(data, identity);
 const rejects = (data, code = 'TIMELINE_INCOMPLETE') => assert.throws(() => parse(data), { code });
 
+test('parent, long-note and recovered repost bodies obey the delivery character contract', () => {
+  const { planTweet } = require('../lib/telegram');
+  const invalid = ['\u0000', '\u0001', '\u0008', '\u000b', '\u000c', '\u000e', '\u001f', '\u007f', '\ud800', '\udfff'];
+  for (const kind of ['parent', 'note', 'repost']) {
+    for (const text of [...invalid.map((character) => `Before${character}after`), '正文 😀 &amp;\tline\r\nend', '']) {
+      const value = tweet('300');
+      if (kind === 'parent') value.legacy.full_text = text;
+      if (kind === 'note') value.note_tweet = { note_tweet_results: { result: { text } } };
+      if (kind === 'repost') {
+        value.legacy.full_text = 'RT @bob: Preview…';
+        value.legacy.retweeted_status_id_str = '200';
+        value.legacy.retweeted_status_result = { result: { rest_id: '200', legacy: { full_text: text } } };
+      }
+      const response = page([entry(value)]);
+      if (invalid.some((character) => text.includes(character))) rejects(response);
+      else {
+        const parsed = parse(response).tweets[0];
+        assert.equal(parsed.text, (kind === 'repost' ? 'RT @bob: ' : '') + text.replace('&amp;', '&'));
+        assert.doesNotThrow(() => planTweet(parsed, 'alice'));
+      }
+    }
+  }
+});
+
+test('malformed optional Article blocks preserve the complete parent and valid preview', () => {
+  for (const block of [null, false, 1, 'bad block', {}, { text: null }]) {
+    const value = tweet();
+    value.article = { article_results: { result: { rest_id: '55', title: 'Article', preview_text: 'Valid preview',
+      content_state: { blocks: [{ text: 'Valid first block' }, block] } } } };
+    const parsed = parse(page([entry(value)])).tweets[0];
+    assert.equal(parsed.text, value.legacy.full_text);
+    assert.deepEqual(parsed.content.article, { id: '55', title: 'Article', previewText: 'Valid preview', url: 'https://x.com/i/article/55' });
+  }
+});
+
 test('valid optional X language survives parsing and missing duplicate metadata is enrichment', () => {
   const english = tweet('200'); english.legacy.lang = 'EN';
   assert.equal(parse(page([entry(english)])).tweets[0].lang, 'en');
