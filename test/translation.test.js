@@ -69,7 +69,9 @@ test('links, mentions, hashtags, RT labels, numbers and emoji alone never trigge
 test('only tweet text is sent with bounded non-streaming compatible request and original remains unchanged', async (t) => {
   const { translateTweet, requests } = setup(t);
   const original = structuredClone(tweet);
-  assert.deepEqual(await translateTweet(tweet, cfg, secrets), { ok: true, text: '这是面向我们用户的新模型。' });
+  const { diagnostics, ...answer } = await translateTweet(tweet, cfg, secrets);
+  assert.deepEqual(answer, { ok: true, text: '这是面向我们用户的新模型。' });
+  assert.equal(diagnostics.requests, 1);
   assert.deepEqual(tweet, original);
   assert.equal(requests.length, 1);
   const [url, options] = requests[0];
@@ -150,7 +152,9 @@ test('Chinese translations may preserve Japanese names while outputs without Chi
   let reply = '任天堂公布了「ゼルダ」的新消息。';
   const { translateTweet } = setup(t, async () => Response.json(completion(reply)));
   const input = { ...tweet, text: 'ゼルダの新しいニュースです。', lang: 'ja' };
-  assert.deepEqual(await translateTweet(input, cfg, secrets), { ok: true, text: reply });
+  const { diagnostics, ...answer } = await translateTweet(input, cfg, secrets);
+  assert.deepEqual(answer, { ok: true, text: reply });
+  assert.equal(diagnostics.requests, 1);
   for (const [index, foreign] of ['こんにちは', 'Hello world', 'Привет мир', 'مرحبا بالعالم', '안녕하세요'].entries()) {
     reply = foreign;
     const answer = await translateTweet(input, { ...cfg, ai_model: `model-${index}` }, secrets);

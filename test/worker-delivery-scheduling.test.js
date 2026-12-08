@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { createOutbox } = require('../lib/outbox');
 const { defaults } = require('../lib/automation-settings');
 const { destination } = require('../lib/delivery-policy');
+const { splitText } = require('../lib/telegram');
 
 const BEFORE_QUIET = Date.parse('2026-12-06T13:59:59Z');
 const IN_QUIET = Date.parse('2026-12-06T14:00:01Z');
@@ -18,7 +19,7 @@ function deferred() {
 }
 
 function fixture(t, { legacy = false, frozen = true, accounts = ['alice'], enrichment = 'off', quiet = true,
-  collect = async () => emptyPage(), inspect, translate, send = async () => ({ ok: true }), dispatch = async () => {},
+  collect = async () => emptyPage(), inspect, translate, summarize, send = async () => ({ ok: true }), dispatch = async () => {},
   config: patch = {}, beforeTimeout } = {}) {
   let now = BEFORE_QUIET;
   t.mock.method(Date, 'now', () => now);
@@ -52,11 +53,11 @@ function fixture(t, { legacy = false, frozen = true, accounts = ['alice'], enric
       setAccount(key, patch) { status.accounts[key] = { ...status.accounts[key], ...patch }; },
       log: (line) => logs.push(line), pruneAccounts() {}, pushHistory() {}, addPush() {} },
     twscrape: { fetchTweets: collect, ...(inspect ? { inspectTweet: inspect } : {}) },
-    telegram: { planTweet: () => parts, async sendTweetPart(request) {
+    telegram: { planTweet: () => parts, splitText, async sendTweetPart(request) {
       sent.push({ text: request.part.text, at: now });
       return send(request, (value) => { now = value; });
     } },
-    translation: { translateTweet: translate || (async () => { throw new Error('unexpected AI'); }) },
+    translation: { translateTweet: translate || (async () => { throw new Error('unexpected AI'); }), ...(summarize ? { summarizeTweets: summarize } : {}) },
     alerts: { createAlerts: () => ({ observe() {}, dispatch }) },
   };
   const cached = new Map();
@@ -228,3 +229,161 @@ for (const action of ['pause', 'configuration']) {
     assert.equal(f.pending().length, 0);
   });
 }
+
+const diagnosticRecords = (logs, event) => logs.filter((line) => line.includes(`"event":"${event}"`))
+  .map((line) => JSON.parse(line.slice(line.indexOf('{'))));
+
+for (const legacy of [false, true]) {
+  const kind = legacy ? 'legacy' : 'routed';
+  for (const scenario of [
+    { name: 'timeout', result: { ok: false, code: 'TIMEOUT', diagnostics: { elapsedMs: 15002, requests: 1, cacheHit: false } }, outcome: 'error' },
+    { name: 'HTTP rejection', result: { ok: false, code: 'REQUEST_FAILED', diagnostics: { elapsedMs: 82, requests: 1, cacheHit: false, httpStatus: 429 } }, outcome: 'error' },
+    { name: 'backoff skip', result: { ok: false, skipped: true, code: 'BACKOFF', diagnostics: { elapsedMs: 0, requests: 0, cacheHit: false, retryAfterMs: 59100 } }, outcome: 'skipped' },
+    { name: 'language skip', result: { ok: false, skipped: true, code: 'NO_TRANSLATION_NEEDED', diagnostics: { elapsedMs: 0, requests: 0, cacheHit: false } }, outcome: 'skipped' },
+    { name: 'successful cache hit', result: { ok: true, text: '合成译文', diagnostics: { elapsedMs: 0, requests: 0, cacheHit: true } }, outcome: 'success' },
+  ]) {
+    test(`${kind} delivery records a correlated ${scenario.name} without treating preparation as delivery`, async (t) => {
+      const f = fixture(t, { legacy, frozen: false, quiet: false, config: { ai_translation_enabled: true },
+        translate: async () => scenario.result });
+      await f.worker.tick();
+      const start = diagnosticRecords(f.logs, 'ai_start'), result = diagnosticRecords(f.logs, 'ai_result');
+      assert.equal(start.length, 1); assert.equal(result.length, 1);
+      assert.equal(start[0].operationId, result[0].operationId);
+      assert.equal(start[0].target, f.target.destination.slice(0, 12));
+      assert.equal(result[0].target, start[0].target);
+      assert.equal(result[0].source, 'alice'); assert.deepEqual(result[0].tweetIds, ['2']);
+      assert.equal(result[0].purpose, 'translation'); assert.equal(result[0].outcome, scenario.outcome);
+      assert.equal(result[0].code, scenario.result.code || 'SUCCESS');
+      assert.equal(result[0].decision, scenario.outcome === 'success' ? 'prepare_translation' : 'prepare_original');
+      for (const [key, value] of Object.entries(scenario.result.diagnostics)) assert.equal(result[0][key], value);
+      assert.equal(f.pending().length, 0);
+      assert.doesNotMatch(f.logs.join('\n'), /Original captured text|合成译文/);
+    });
+  }
+
+  test(`${kind} delivery records a disabled translation without calling AI`, async (t) => {
+    const f = fixture(t, { legacy, frozen: false, quiet: false, config: { ai_translation_enabled: false } });
+    await f.worker.tick();
+    const [result] = diagnosticRecords(f.logs, 'ai_result');
+    assert.equal(result.code, 'DISABLED'); assert.equal(result.requests, 0);
+    assert.equal(result.decision, 'prepare_original'); assert.equal(f.pending().length, 0);
+  });
+
+  test(`${kind} frozen-plan recovery does not translate or log another AI result`, async (t) => {
+    let attempts = 0, translations = 0, failed = true;
+    const f = fixture(t, { legacy, frozen: false, quiet: false, config: { ai_translation_enabled: true },
+      translate: async () => { translations++; return { ok: true, text: '合成译文' }; },
+      send: async () => { attempts++; return failed ? { ok: false, permanent: true } : { ok: true }; } });
+    await f.worker.tick();
+    assert.equal(attempts, 1); assert.equal(f.plan().next, 0);
+    assert.equal(diagnosticRecords(f.logs, 'ai_result').length, 1);
+    failed = false; await f.worker.tick();
+    assert.equal(translations, 1); assert.equal(f.pending().length, 0);
+    assert.equal(diagnosticRecords(f.logs, 'ai_result').length, 1);
+  });
+
+  for (const action of ['pause', 'configuration']) {
+    test(`${kind} AI logs a discarded result after ${action} changes and preserves the queue`, async (t) => {
+      let f;
+      f = fixture(t, { legacy, frozen: false, quiet: false, config: { ai_translation_enabled: true },
+        translate: async () => {
+          if (action === 'pause') { f.cfg.paused = true; f.worker.setPaused(true); }
+          else { f.cfg.revision++; f.worker.configChanged(f.cfg.revision, { paused: false }); }
+          return { ok: true, text: '合成译文' };
+        } });
+      await f.worker.tick();
+      const [result] = diagnosticRecords(f.logs, 'ai_result');
+      assert.equal(result.code, 'SUCCESS'); assert.equal(result.decision, 'discarded');
+      assert.equal(f.sent.length, 0); assert.equal(f.pending().length, 1);
+      assert.equal(f.plan(), undefined);
+    });
+  }
+
+  for (const unexpected of [false, true]) {
+    test(`${kind} AI ${unexpected ? 'exception' : 'invalid diagnostics'} cannot leak provider data through logs`, async (t) => {
+      const sensitive = 'synthetic-private-key https://private.invalid/provider echoed-body';
+      const f = fixture(t, { legacy, frozen: false, quiet: false, config: { ai_translation_enabled: true },
+        translate: async () => {
+          if (unexpected) throw new Error(sensitive);
+          return { ok: false, code: sensitive, message: sensitive,
+            diagnostics: { elapsedMs: sensitive, requests: sensitive, cacheHit: sensitive, httpStatus: sensitive, retryAfterMs: sensitive } };
+        } });
+      await f.worker.tick();
+      const [result] = diagnosticRecords(f.logs, 'ai_result');
+      assert.equal(result.code, unexpected ? 'INTERNAL_ERROR' : 'UNKNOWN_RESULT');
+      assert.doesNotMatch(f.logs.join('\n'), /synthetic-private-key|private\.invalid|echoed-body/);
+      assert.equal(result.requests, undefined, 'unknown attempts must not be invented');
+      assert.equal(f.sent.length > 0, !unexpected || legacy, 'preserve existing exception handling for each delivery path');
+    });
+  }
+}
+
+test('routed Telegram retries record attempt counts and safe outcomes without provider descriptions', async (t) => {
+  let attempts = 0;
+  const f = fixture(t, { quiet: false, send: async () => ++attempts < 3
+    ? { ok: false, description: 'private-provider-body https://private.invalid token-secret' } : { ok: true } });
+  await f.worker.tick();
+  const records = diagnosticRecords(f.logs, 'telegram_attempt');
+  assert.deepEqual(records.map(({ attempt, code, retryPlanned }) => ({ attempt, code, retryPlanned })), [
+    { attempt: 1, code: 'REQUEST_FAILED', retryPlanned: true },
+    { attempt: 2, code: 'REQUEST_FAILED', retryPlanned: true },
+    { attempt: 3, code: 'SUCCESS', retryPlanned: false },
+  ]);
+  assert.ok(records.every((item) => item.source === 'alice' && item.tweetId === '2' && item.part === 1 && Number.isInteger(item.elapsedMs)));
+  assert.equal(records[0].retryAfterMs, 2000);
+  assert.doesNotMatch(f.logs.join('\n'), /private-provider-body|private\.invalid|token-secret/);
+  assert.equal(f.pending().length, 0);
+});
+
+test('routed Telegram final failure and rate-limit backoff are explicit diagnostic outcomes', async (t) => {
+  for (const response of [{ ok: false, permanent: true }, { ok: false, rateLimited: true, retryAfter: 60 }]) {
+    await t.test(response.permanent ? 'permanent' : 'rate limited', async (t) => {
+      const f = fixture(t, { quiet: false, send: async () => response });
+      await f.worker.tick();
+      const [record] = diagnosticRecords(f.logs, 'telegram_attempt');
+      assert.equal(record.code, response.permanent ? 'PERMANENT_FAILURE' : 'RATE_LIMITED');
+      assert.equal(record.retryPlanned, false); assert.equal(record.attempt, 1);
+      if (response.rateLimited) assert.equal(record.retryAfterMs, 60000);
+      assert.equal(f.pending().length, 1); assert.equal(f.plan().next, 0);
+    });
+  }
+});
+
+test('routed retry diagnostics reflect cancellation during the failed request', async (t) => {
+  let f;
+  f = fixture(t, { quiet: false, send: async () => {
+    f.cfg.paused = true; f.worker.setPaused(true);
+    return { ok: false };
+  } });
+  await f.worker.tick();
+  const [record] = diagnosticRecords(f.logs, 'telegram_attempt');
+  assert.equal(record.retryPlanned, false); assert.equal(record.cancelled, true);
+  assert.equal(record.retryAfterMs, undefined); assert.equal(f.sent.length, 1);
+  assert.equal(f.pending().length, 1); assert.equal(f.plan().next, 0);
+});
+
+test('digest diagnostics correlate the full batch and remain within the log-line budget', async (t) => {
+  const f = fixture(t, { quiet: false, frozen: false,
+    summarize: async (tweets) => {
+      assert.equal(tweets.length, 50);
+      return { ok: false, code: 'REQUEST_FAILED', diagnostics: { elapsedMs: 15000, requests: 1, cacheHit: false, httpStatus: 503 } };
+    } });
+  const ids = Array.from({ length: 49 }, (_, index) => String(10000000000000000000000000000000n + BigInt(index)));
+  f.box.capture('alice', ids.map((id) => ({ id, text: 'Synthetic digest member' })), f.target.destination, null, ids.at(-1), { targets: [f.target] });
+  Object.assign(f.cfg.automation.digest, { enabled: true, ai: true, max_items: 50, interval_minutes: 5 });
+  f.setNow(BEFORE_QUIET + 10 * 60000);
+  await f.worker.tick();
+  const starts = diagnosticRecords(f.logs, 'ai_start'), results = diagnosticRecords(f.logs, 'ai_result');
+  assert.equal(results.length, 1); assert.equal(starts[0].operationId, results[0].operationId);
+  assert.equal(results[0].purpose, 'summary'); assert.deepEqual(results[0].tweetIds, ['2', ...ids]);
+  assert.equal(results[0].decision, 'prepare_plain_digest'); assert.equal(results[0].httpStatus, 503);
+  assert.equal(f.pending().length, 0);
+  for (const record of [starts[0], results[0]]) {
+    // The formatter defensively permits up to 100 identifiers, above the
+    // current configured batch maximum (50), without hitting state.log's cap.
+    const worstCase = { ...record, source: 'search:' + 'a'.repeat(24),
+      tweetIds: Array(100).fill('9'.repeat(32)), retryAfterMs: 60000 };
+    assert.ok(JSON.stringify(worstCase).length + 100 < 4096);
+  }
+  assert.doesNotMatch(f.logs.join('\n'), /Synthetic digest member|Original captured text/);
+});

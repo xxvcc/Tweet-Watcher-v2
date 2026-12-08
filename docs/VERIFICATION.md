@@ -1,6 +1,12 @@
 # 当前验证摘要
 
-当前版本：`0.3.0-beta.2`，尚未发布 GitHub Release；最新已发布版为 `0.2.0-beta.2`，本机部署对应关系见[维护交接](SESSION_HANDOFF.md)。更新：2026-12-06。本页区分本版改动与此前版本证据；旧版界面细化见[上线核验](archive/2026-10-30-ui-polish.md)，首轮 UI 升级见[首页与设置记录](archive/2026-10-30-ui-upgrade.md)，此前能力扩展部署见[升级记录](archive/2026-10-30-upgrade.md)，完整链路与故障证据见[拟真演练记录](archive/2026-10-30-simulation.md)，功能实现及此前真实 X 查询见[能力扩展实施记录](archive/2026-10-30-capability-implementation.md)。旧版的生产切换和真实 AI/TG 结果保留在[旧验证归档](archive/2026-10-29-verification-log.md)，不能代替新功能验收。
+当前预发布版本：[`0.3.0-beta.3`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.3)，包括已部署的日志补丁与此前自动化、可靠性及签名升级；本机部署对应关系见[维护交接](SESSION_HANDOFF.md)。更新：2026-12-08。本页区分本版改动与此前版本证据；旧版界面细化见[上线核验](archive/2026-10-30-ui-polish.md)，首轮 UI 升级见[首页与设置记录](archive/2026-10-30-ui-upgrade.md)，此前能力扩展部署见[升级记录](archive/2026-10-30-upgrade.md)，完整链路与故障证据见[拟真演练记录](archive/2026-10-30-simulation.md)，功能实现及此前真实 X 查询见[能力扩展实施记录](archive/2026-10-30-capability-implementation.md)。旧版的生产切换和真实 AI/TG 结果保留在[旧验证归档](archive/2026-10-29-verification-log.md)，不能代替新功能验收。
+
+## 2026-12-08：v0.3.0-beta.3 与日志补丁
+
+本机已部署逐条 AI 翻译/摘要诊断和路由 Telegram 重试日志补丁，应用代码归入 `v0.3.0-beta.3` 发布；运行快照保持 `0.3.0-beta.2` 包元数据。独立快照安装后通过 **89 个 JS 语法检查、Node 563/563、Python 73/73**，服务用户采集器版本校验通过。覆盖超时、已知 HTTP 状态、缓存/退避、记账失败、隐私、暂停/配置变化、冻结计划和日志长度。
+
+10:42 切换，恢复观察 **60.267 秒**：五个来源均采集成功，healthy/live、674 个确认 ID、0 pending，配置和认证保持、检查点未回退。观察期自然新增投递为 0，没有额外发送 AI/TG 测试请求；不能据此声称已验证自然消息的全链路日志或修复翻译超时。实现、快照身份与边界见[上线记录](archive/2026-12-08-logging-deployment.md)。此前下列测试为各自日期的历史证据。
 
 ## v0.3.0-beta.2：审计修复
 

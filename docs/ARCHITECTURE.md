@@ -1,6 +1,6 @@
 # 架构与后续范围
 
-适用版本：`0.2.0-beta.2`，已发布 GitHub 预发布版本，运行代码已于 2026-10-30 [部署到本机](archive/2026-10-30-telegram-upgrade.md)。运行快照保留原包版本，发布与运行对应关系见[维护交接](SESSION_HANDOFF.md)；实际验证范围见 [VERIFICATION.md](VERIFICATION.md)，首次 v1 到 v2 切换过程见[归档](archive/2026-10-29-cutover.md)。
+适用版本：`0.3.0-beta.3`。本页描述采集、校验、调度与持久队列的核心架构；消息历史、多目标路由、摘要和提醒的扩展见[自动化指南](AUTOMATION.md)，逐条诊断见[AI 翻译](AI_TRANSLATION.md#翻译诊断日志)。应用代码已部署本机，运行快照保留 `0.3.0-beta.2` 包元数据，发布与运行对应关系见[维护交接](SESSION_HANDOFF.md)；实际验证范围见 [VERIFICATION.md](VERIFICATION.md)，首次 v1 到 v2 切换过程见[归档](archive/2026-10-29-cutover.md)。
 
 ## 项目边界
 
