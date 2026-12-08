@@ -472,3 +472,41 @@ test('Telegram bot rate limiting blocks all target lanes until the shared backof
     assert.equal(pending[0].routes[1].delivery, undefined);
   } finally { harness.restore(); }
 });
+
+test('explicit retry can bind an old empty bot to its original topic and reconcile shared confirmations', () => {
+  const { box, reload } = fixture();
+  const target = { chat_id: '-100', thread_id: 71 };
+  const bind = (bot) => ({ ...target, destination: destination(target, { tg_bot_token: bot }) });
+  const empty = bind(''), ready = bind('configured');
+  capture(box, 'alice', ['2', '3'], [empty]);
+  capture(box, 'bob', ['2', '3'], [empty]);
+  box.prepareRoutes('alice', ['2', '3'], empty.destination, parts);
+  capture(box, 'carol', ['2'], [ready]);
+  complete(box, 'carol', '2', ready.destination);
+  assert.equal(box.messageAction('alice|3', 'retry', { botToken: 'configured', chatId: 'other' }).firstBotBound, true);
+  const restarted = reload();
+  for (const source of ['alice','bob']) {
+    const record = restarted.get(source);
+    assert.ok(record.sent.includes('2'));
+    assert.deepEqual(record.pending.map((item) => item.id), ['3']);
+    assert.equal(record.pending[0].routes[0].destination, ready.destination);
+    assert.equal(record.pending[0].routes[0].thread_id, target.thread_id);
+  }
+  assert.deepEqual(restarted.messageAction('alice|3', 'retry', { botToken: 'another', chatId: '-100' }), { ok: true });
+  assert.equal(restarted.get('alice').pending[0].routes[0].destination, ready.destination);
+  complete(restarted, 'alice', '3', ready.destination);
+  assert.equal(reload().get('bob').pending.length, 0);
+});
+
+test('legacy recovery verifies the empty credential fingerprint against the original chat', () => {
+  const { box, reload } = fixture();
+  const chatId = '-100';
+  const old = destination({ chat_id: chatId }, { tg_bot_token: '' });
+  box.baseline('alice', ['1']);
+  box.capture('alice', [tweet('2')], old, null, '2');
+  box.prepareDelivery('alice', '2', parts);
+  assert.deepEqual(box.messageAction('alice|2', 'retry', { botToken: 'first', chatId: '-200' }), { ok: true });
+  assert.equal(box.get('alice').pending[0].routes, undefined);
+  assert.equal(box.messageAction('alice|2', 'retry', { botToken: 'first', chatId }).firstBotBound, true);
+  assert.deepEqual(reload().get('alice').pending[0].routes[0].delivery.parts, parts);
+});

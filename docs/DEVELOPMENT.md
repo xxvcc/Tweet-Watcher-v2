@@ -1,6 +1,6 @@
 # 第二代开发指南
 
-适用版本：[`0.3.0-beta.3`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.3)，包含消息中心与自动化、可靠性修复、twscrape 签名兼容升级和逐条翻译诊断。应用代码已部署本机，运行快照保留 `0.3.0-beta.2` 包版本；正式运行版本与部署状态见[维护交接](SESSION_HANDOFF.md)。当前功能和验证结论分别见[功能指南](COLLECTION_FEATURES.md)与[验证摘要](VERIFICATION.md)；历史审计和部署过程见[归档](archive/README.md)。
+本指南适用于 [`v0.3.0-beta.4`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.4)。来源、队列、消息中心与迁移工具的本轮改动见[审计修复对照](archive/2026-12-08-v03-beta4-audit-fixes.md)，本机运行位置见[维护交接](SESSION_HANDOFF.md)。
 
 ## 消息中心与自动化
 

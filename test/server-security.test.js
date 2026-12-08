@@ -42,14 +42,14 @@ test.after(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-async function openStream() {
+async function openStream(expectedConnections = 1) {
   const cookie = `tw_sess=${auth.makeSession()}; tw_csrf=synthetic-csrf`;
   const response = await fetch(`${base}/api/stream`, { headers: { cookie }, signal: AbortSignal.timeout(5000) });
   assert.equal(response.status, 200);
   const reader = response.body.getReader();
   const initial = await reader.read();
   assert.match(Buffer.from(initial.value).toString(), /event: status/);
-  assert.equal(bus.listenerCount('log'), 1);
+  assert.equal(bus.listenerCount('log'), expectedConnections);
   return { cookie, reader };
 }
 async function assertClosed(reader) {
@@ -130,4 +130,27 @@ test('storage failure during an SSE event closes the stream without throwing int
     assert.doesNotThrow(() => bus.emit('status', { marker: 'UNREADABLE_AUTH_STATE' }));
     await assertClosed(reader);
   } finally { failPasswordRead = false; }
+});
+
+
+test('a status broadcast computes fresh diagnostics once for all connected panels', async (t) => {
+  const worker = require('../lib/worker');
+  let reads = 0;
+  worker.getDiagnostics = () => ({ reads: ++reads });
+  t.after(() => { delete worker.getDiagnostics; });
+  const first = await openStream();
+  const second = await openStream(2);
+  try {
+    assert.equal(reads, 2, 'both connections receive an initial snapshot');
+    for (const expected of [3, 4]) {
+      bus.emit('status', { running: true }, {});
+      for (const { reader } of [first, second]) {
+        const frame = await reader.read();
+        assert.match(Buffer.from(frame.value).toString(), new RegExp('"reads":' + expected));
+      }
+      assert.equal(reads, expected);
+    }
+  } finally {
+    await Promise.all([first.reader.cancel(), second.reader.cancel()]);
+  }
 });

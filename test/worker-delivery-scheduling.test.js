@@ -20,7 +20,7 @@ function deferred() {
 
 function fixture(t, { legacy = false, frozen = true, accounts = ['alice'], enrichment = 'off', quiet = true,
   collect = async () => emptyPage(), inspect, translate, summarize, send = async () => ({ ok: true }), dispatch = async () => {},
-  config: patch = {}, beforeTimeout } = {}) {
+  config: patch = {}, beforeTimeout, observe = () => {} } = {}) {
   let now = BEFORE_QUIET;
   t.mock.method(Date, 'now', () => now);
   t.mock.method(global, 'setTimeout', (fn, delay) => {
@@ -58,7 +58,7 @@ function fixture(t, { legacy = false, frozen = true, accounts = ['alice'], enric
       return send(request, (value) => { now = value; });
     } },
     translation: { translateTweet: translate || (async () => { throw new Error('unexpected AI'); }), ...(summarize ? { summarizeTweets: summarize } : {}) },
-    alerts: { createAlerts: () => ({ observe() {}, dispatch }) },
+    alerts: { createAlerts: () => ({ observe, observeBacklogs() {}, dispatch }) },
   };
   const cached = new Map();
   for (const [name, exports] of Object.entries(mocks)) {
@@ -68,7 +68,7 @@ function fixture(t, { legacy = false, frozen = true, accounts = ['alice'], enric
   const id = require.resolve('../lib/worker'); cached.set(id, require.cache[id]); delete require.cache[id];
   const worker = require(id);
   t.after(() => { for (const [id, previous] of cached) { if (previous) require.cache[id] = previous; else delete require.cache[id]; } });
-  return { cfg, files, worker, sent, logs, box, target, setNow(value) { now = value; },
+  return { cfg, secrets, status, files, worker, sent, logs, box, target, setNow(value) { now = value; },
     pending: () => files.get('delivery_state.json').accounts.alice.pending,
     plan: () => { const item = files.get('delivery_state.json').accounts.alice.pending[0]; return legacy ? item.delivery : item.routes[0].delivery; } };
 }
@@ -386,4 +386,56 @@ test('digest diagnostics correlate the full batch and remain within the log-line
     assert.ok(JSON.stringify(worstCase).length + 100 < 4096);
   }
   assert.doesNotMatch(f.logs.join('\n'), /Synthetic digest member|Original captured text/);
+});
+
+test('shared long digests fit the durable queue in separate batches and send every original once', async (t) => {
+  const batches = [];
+  const f = fixture(t, { accounts: ['alice', 'bob'], quiet: false, frozen: false,
+    summarize: async (tweets) => { batches.push(tweets.map((item) => item.id)); return { ok: true, text: '中文摘要' }; } });
+  const tweets = Array.from({ length: 49 }, (_, i) => ({ id: String(i + 3), text: '长'.repeat(600) }));
+  f.box.capture('alice', tweets, f.target.destination, null, '51', { targets: [f.target] });
+  f.box.capture('bob', [{ id: '2', text: 'Original captured text' }, ...tweets], f.target.destination, null, '51', { targets: [f.target] });
+  Object.assign(f.cfg.automation.digest, { enabled: true, ai: true, max_items: 50, interval_minutes: 5 });
+  f.setNow(BEFORE_QUIET + 10 * 60000);
+  await f.worker.tick();
+  assert.ok(batches.length > 1);
+  const ids = Array.from({ length: 50 }, (_, i) => String(i + 2));
+  assert.deepEqual(batches.flat(), ids);
+  const allText = f.sent.map((part) => part.text).join('');
+  assert.deepEqual([...allText.matchAll(/https:\/\/x\.com\/i\/status\/(\d+)/g)].map((match) => match[1]), ids);
+  const records = f.files.get('delivery_state.json').accounts;
+  assert.equal(records.alice.pending.length, 0);
+  assert.equal(records.bob.pending.length, 0);
+});
+
+test('missing Bot freezes established checkpoints until first configuration', async (t) => {
+  let fetches = 0;
+  const f = fixture(t, { frozen: false, quiet: false, collect: async () => {
+    fetches++;
+    return { ok: true, tweets: [{ id: '3', text: 'New original' }], coverage: { complete: true, reachedSince: true, newestId: '3' } };
+  } });
+  f.secrets.tg_bot_token = '';
+  await f.worker.tick();
+  assert.equal(fetches, 0);
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.files.get('delivery_state.json').accounts.alice.acquisitionWatermark, '2');
+  f.secrets.tg_bot_token = 'synthetic-bot';
+  f.worker.configChanged(2, { paused: false });
+  await f.worker.tick();
+  assert.equal(fetches, 1);
+  assert.equal(f.files.get('delivery_state.json').accounts.alice.acquisitionWatermark, '3');
+  assert.equal(f.pending().length, 0);
+});
+
+test('failing alert storage leaves successful collection and later due sources running', async (t) => {
+  const sources = [];
+  const f = fixture(t, { accounts: ['alice', 'bob'], quiet: false, observe() { throw new Error('unavailable'); },
+    collect: async ({ username }) => { sources.push(username); return emptyPage(); } });
+  f.cfg.automation.alerts.enabled = true;
+  await f.worker.tick();
+  assert.deepEqual(sources, ['alice','bob']);
+  assert.equal(f.status.accounts.alice.ok, true);
+  assert.equal(f.status.accounts.bob.ok, true);
+  assert.equal(f.logs.filter((line) => line.includes('提醒状态不可用')).length, 1);
+  assert.equal(f.pending().length, 0);
 });

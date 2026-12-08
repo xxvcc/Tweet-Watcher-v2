@@ -135,6 +135,35 @@ test('routed admission cannot consume the last confirmation slot reserved by a p
 });
 
 const searchSource = 'search:' + 'c'.repeat(24);
+test('digest capacity preflight admits the exact serialized boundary including all cross-source copies', () => {
+  const first = fixture();
+  for (const source of ['alice', 'bob', 'filler']) first.box.baseline(source, ['1'], '1');
+  const options = { targets: [targets[0]] };
+  const ids = ['2', '3'];
+  for (const source of ['alice', 'bob']) first.box.capture(source, ids.map((id) => tweet(id)), A, null, '3', options);
+  first.box.capture('filler', Array.from({ length: 64 }, (_, i) => tweet(10 + i, '')), B, null, '73', { targets: [targets[1]] });
+  const parts = [{ kind: 'text', text: '内容\n含引号 " 与分段' }, { kind: 'text', text: '第二段' }];
+  const sample = fixture(first.files);
+  sample.box.prepareRoutes('alice', ids, A, parts);
+  const limit = MAX_BYTES - 65536;
+  let padding = limit - sample.bytes();
+  const fillers = first.files.get('delivery_state.json').accounts.filler.pending;
+  for (const entry of fillers) {
+    const amount = Math.min(100000, padding);
+    entry.text = 'x'.repeat(amount);
+    padding -= amount;
+  }
+  assert.equal(padding, 0);
+  const exact = fixture(first.files);
+  assert.equal(exact.box.fitsDigest(ids, A, parts), true);
+  exact.box.prepareRoutes('alice', ids, A, parts);
+  assert.equal(exact.bytes(), limit);
+  fillers.at(-1).text += 'x';
+  const over = fixture(first.files);
+  assert.equal(over.box.fitsDigest(ids, A, parts), false);
+  assert.throws(() => over.box.prepareRoutes('alice', ids, A, parts), { code: 'OUTBOX_FULL' });
+});
+
 function fullLedger({ expired = true, search = false } = {}) {
   const initial = fixture();
   initial.box.baseline('alice', ['20001'], '20001');
@@ -234,3 +263,36 @@ for (const visible of [false, true]) {
     assert.equal(files.get('delivery_state.json').delivered.length, 0);
   });
 }
+
+test('a quiet search protects only its subscribed destinations when releasing expired slots', () => {
+  const { box, files } = fullLedger({ search: true });
+  box.configureSearchDestinations(new Map([[searchSource, [A]]]), '20001');
+  assert.throws(() => box.capture('alice', [tweet('20002')], B, null, '20002', { targets: [targets[1]] }), { code: 'OUTBOX_FULL' });
+  assert.equal(box.get('alice').acquisitionWatermark, '20001');
+  box.configureSearchDestinations(new Map([[searchSource, [B]]]), '20001');
+  box.capture('alice', [tweet('20002')], B, null, '20002', { targets: [targets[1]] });
+  assert.equal(files.get('delivery_state.json').delivered.length, 0);
+  assert.equal(box.get('alice').pending[0].routes[0].destination, B);
+});
+
+test('re-subscribing a search target after its receipts expired does not replay late posts across restart', () => {
+  const { box, store, files } = fixture();
+  box.baseline('alice', ['1'], '1'); box.baseline(searchSource, ['1'], '1');
+  const setRoutes = (outbox, targets, floor) => outbox.configureSearchDestinations(new Map([[searchSource, targets]]), floor);
+  setRoutes(box, [A,B], '8');
+  box.capture('alice', [tweet('9')], A, null, '9', { targets: [targets[0]] });
+  box.prepareRoutes('alice', ['9'], A, [{ kind: 'text', text: 'original' }]);
+  box.acknowledgeRoutePart('alice', '9', A, 0); box.completeRoute('alice', '9', A);
+  files.get('delivery_state.json').delivered[0].at = Date.now() - DISCOVERY_RETENTION_MS - 5;
+  const restart = () => { const outbox = createOutbox(store, 200); outbox.flush(); return outbox; };
+  const switched = restart();
+  setRoutes(switched, [B], '10');
+  switched.capture('alice', [tweet('11')], A, null, '11', { targets: [targets[0]] });
+  assert.equal(files.get('delivery_state.json').delivered.length, 0);
+  setRoutes(switched, [A,B], '20');
+  const rejoined = restart();
+  setRoutes(rejoined, [A,B], '25');
+  rejoined.capture(searchSource, [tweet('9'),tweet('21')], A, null, '21', { targets });
+  const pending = rejoined.get(searchSource).pending;
+  assert.deepEqual(pending.map((item) => item.routes.map((route) => route.destination)), [[B],[A,B]]);
+});

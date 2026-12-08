@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const https = require('node:https');
+const { once } = require('node:events');
 const { fork, execFileSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
@@ -30,13 +31,13 @@ function author(username = 'alice', id) {
 }
 function tweet(id, username = 'alice', extra = {}) {
   const user = author(username);
-  const { text = 'Synthetic update ' + id, lang = 'en', media, quote, article, replyTo, ...rest } = extra;
+  const { text = 'Synthetic update ' + id, lang = 'en', media, quote, article, replyTo, topLevel = false, ...rest } = extra;
   const legacy = { id_str: String(id), user_id_str: user.rest_id, full_text: text, lang,
     created_at: 'Fri Oct 30 01:00:00 +0000 2026', conversation_id_str: String(replyTo || id),
     ...(replyTo ? { in_reply_to_status_id_str: String(replyTo), in_reply_to_user_id_str: user.rest_id } : {}),
     ...(media ? { extended_entities: { media } } : {}),
     ...(quote ? { quoted_status_id_str: quote.rest_id } : {}), ...rest.legacy };
-  return { __typename: 'Tweet', rest_id: String(id), ...rest, legacy,
+  return { __typename: 'Tweet', rest_id: String(id), ...rest, ...(topLevel ? { ...legacy, legacy: null } : { legacy }),
     core: { user_results: { result: user } },
     ...(quote ? { quoted_status_result: { result: quote } } : {}),
     ...(article ? { article: { article_results: { result: article } } } : {}) };
@@ -54,10 +55,8 @@ function page(tweets, cursor = null, type = 'user', identity = 'alice') {
 }
 async function createSimulation({ name = 'scenario', config = {}, secrets = {}, fastPacing = true, runtimeMode = 'live' } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'twv2-simulation-'));
-  const dataDir = path.join(directory, 'data'); fs.mkdirSync(dataDir, { mode: 0o700 });
+  const dataDir = path.join(directory, 'data');
   const cert = path.join(directory, 'cert.pem'), key = path.join(directory, 'key.pem');
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert,
-    '-days', '1', '-subj', '/CN=x.com', '-addext', 'subjectAltName=DNS:x.com,DNS:abs.twimg.com,DNS:ai.sim.test,DNS:api.telegram.org,IP:127.0.0.1'], { stdio: 'ignore' });
   const h = { name, directory, dataDir, cert, sources: new Map(), details: new Map(), members: new Map(),
     events: [], accepted: [], childEvents: [], forbidden: [], password: 'Synthetic-simulation-only-2026',
     config: { accounts: [{ username: 'alice', fetch_count: 20, check_interval: 30 }], paused: false,
@@ -154,11 +153,22 @@ async function createSimulation({ name = 'scenario', config = {}, secrets = {}, 
     res.end(typeof result.body === 'string' ? result.body : JSON.stringify(result.body ?? {}));
     call.respondedAt = Date.now();
   }
-  const server = https.createServer({ cert: fs.readFileSync(cert), key: fs.readFileSync(key) }, (req, res) => {
-    respond(req, res).catch((error) => { event('emulator-error', { error: error.message }); res.writeHead(500); res.end('{}'); });
-  });
-  server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
-  server.listen(0, '127.0.0.1'); await new Promise((r) => server.once('listening', r));
+  let server;
+  try {
+    fs.mkdirSync(dataDir, { mode: 0o700 });
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert,
+      '-days', '1', '-subj', '/CN=x.com', '-addext', 'subjectAltName=DNS:x.com,DNS:abs.twimg.com,DNS:ai.sim.test,DNS:api.telegram.org,IP:127.0.0.1'], { stdio: 'ignore' });
+    server = https.createServer({ cert: fs.readFileSync(cert), key: fs.readFileSync(key) }, (req, res) => {
+      respond(req, res).catch((error) => { event('emulator-error', { error: error.message }); res.writeHead(500); res.end('{}'); });
+    });
+    server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+  } catch (error) {
+    if (server?.listening) await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+    throw error;
+  }
   h.tlsPort = server.address().port;
   h.read = (filename) => { try { return JSON.parse(fs.readFileSync(path.join(dataDir, filename), 'utf8')); }
     catch (e) { if (e.code === 'ENOENT') return null; throw e; } };

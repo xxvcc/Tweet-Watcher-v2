@@ -510,3 +510,58 @@ test('malformed modules, item shapes, identities and resource overflows fail clo
   rejects(badUser, 'USER_UNAVAILABLE');
   rejects({}, 'USER_UNAVAILABLE');
 });
+
+test('top-level tweet fields preserve verified parents, media, quotes, reposts and edit relationships', () => {
+  const modern = (raw) => {
+    const { legacy, ...rest } = raw;
+    return { ...legacy, ...rest, legacy: null };
+  };
+  const quoted = tweet('90');
+  quoted.legacy.lang = 'en';
+  quoted.legacy.full_text = 'Quoted English';
+  const parent = tweet('101');
+  parent.legacy.conversation_id_str = '70';
+  parent.legacy.in_reply_to_status_id_str = '80';
+  parent.legacy.in_reply_to_screen_name = 'bob';
+  parent.legacy.quoted_status_id_str = '90';
+  parent.legacy.is_quote_status = true;
+  parent.legacy.extended_entities = { media: [{ type: 'photo', media_url_https: 'https://pbs.twimg.com/media/fixture.jpg' }] };
+  parent.legacy.reply_count = 3;
+  parent.quoted_status_result = { result: quoted };
+  parent.edit_control = { edit_tweet_ids: ['100', '101'] };
+  const before = parse(page([entry(parent)])).tweets[0];
+  const after = modern(parent);
+  after.quoted_status_result = { result: modern(quoted) };
+  assert.deepEqual(parse(page([entry(after)])).tweets[0], before);
+  assert.equal(before.content.quoted.text, 'Quoted English');
+  assert.equal(before.content.media[0].sourceId, '101');
+  const repost = modern(tweet('103'));
+  repost.full_text = 'RT @alice: old…';
+  repost.truncated = true;
+  repost.retweeted_status_result = { result: after };
+  const result = parse(page([entry(repost)])).tweets[0];
+  assert.equal(result.text, 'RT @alice: Tweet 101');
+  assert.equal(result.content.media[0].sourceId, '101');
+  assert.equal(result.relations.repostId, '101');
+  assert.equal(result.content.quoted.text, 'Quoted English');
+  const mixed = { ...parent, created_at: parent.legacy.created_at, full_text: parent.legacy.full_text,
+    extended_entities: parent.legacy.extended_entities, legacy: { ...parent.legacy } };
+  delete mixed.legacy.full_text;
+  delete mixed.legacy.extended_entities;
+  assert.deepEqual(parse(page([entry(mixed)])).tweets[0], before);
+  const unrelatedBody = { ...after, core: { user_results: { result: author('22', 'other') } },
+    extended_entities: { media: [{ type: 'photo', media_url_https: 'https://pbs.twimg.com/media/unrelated.jpg' }] } };
+  const dual = { ...repost, retweeted_status_result: { result: unrelatedBody },
+    legacy: { retweeted_status_result: { result: mixed } } };
+  assert.deepEqual(parse(page([entry(dual)])).tweets[0], result);
+  const disagreement = { ...parent, extended_entities: unrelatedBody.extended_entities };
+  rejects(page([entry(disagreement)]), 'TWEET_CONFLICT');
+  for (const [key, changed] of [['full_text', 'other'], ['user_id_str', '11'], ['id_str', '99'], ['in_reply_to_status_id_str', '81']]) {
+    rejects(page([entry({ ...parent, [key]: changed })]), 'TWEET_CONFLICT');
+  }
+  for (const field of ['full_text', 'created_at']) {
+    const incomplete = { ...after };
+    delete incomplete[field];
+    rejects(page([entry(incomplete)]));
+  }
+});

@@ -189,7 +189,7 @@ test('success cache expires and is bounded instead of retaining every translated
 });
 
 test('truncated, refused, missing, foreign-language and oversized completions are rejected safely', async (t) => {
-  const bodies = [null, {}, { choices: [] }, { ...completion(), choices: [completion().choices[0], completion().choices[0]] },
+  const bodies = [null, {}, { choices: [] }, { choices: [null] }, { ...completion(), choices: [completion().choices[0], completion().choices[0]] },
     { choices: [{ ...completion().choices[0], finish_reason: 'length' }] },
     { choices: [{ message: { role: 'assistant', content: '中文', refusal: 'upstream-private-secret' }, finish_reason: 'stop' }] },
     { choices: [{ message: { role: 'assistant', tool_calls: [] }, finish_reason: 'stop' }] },
@@ -345,7 +345,7 @@ test('connection errors classify safe HTTP status without returning provider dia
 
 test('connection test rejects unfinished, tool, refused, secret echo and malformed text replies', async (t) => {
   const valid = completion('Hello!').choices[0];
-  const bodies = [null, {}, completion(''), completion('synthetic-key'), completion('\ud800'),
+  const bodies = [null, {}, { choices: [null] }, completion(''), completion('synthetic-key'), completion('\ud800'),
     completion('hello\u0001world'), completion('x'.repeat(4001)), { error: { message: 'private' }, ...completion('Hello') },
     { choices: [{ ...valid, finish_reason: 'length' }] }, { choices: [{ ...valid, finish_reason: 'tool_calls' }] },
     { choices: [{ ...valid, message: { ...valid.message, tool_calls: [] } }] },

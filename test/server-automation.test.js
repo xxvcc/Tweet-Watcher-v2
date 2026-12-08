@@ -21,10 +21,11 @@ async function fixture(t, { automation = defaults(), mode = 'development', tweet
   const telegram = require('../lib/telegram');
   inject('../lib/telegram', { ...telegram, async sendTweetPart(request) { calls.sends.push(request); return send ? send(request) : { ok: true }; },
     async sendMessage(request) { calls.sends.push(request); return { ok: true }; } });
-  inject('../lib/twscrape', { async fetchTweets() {
+  inject('../lib/twscrape', { async fetchTweets(request) {
     calls.collections++;
-    return { ok: true, tweets, coverage: { complete: true, reachedSince: true, exhausted: true,
-      newestId: tweets.length ? tweets.reduce((a, b) => BigInt(a.id) > BigInt(b.id) ? a : b).id : null } };
+    const page = typeof tweets === 'function' ? tweets(request) : tweets;
+    return { ok: true, tweets: page, coverage: { complete: true, reachedSince: true, exhausted: true,
+      newestId: page.length ? page.reduce((a, b) => BigInt(a.id) > BigInt(b.id) ? a : b).id : null } };
   } });
   inject('../lib/translation', { async translateTweet() { throw new Error('Unexpected AI call'); },
     async summarizeTweets() { calls.summaries++; return { ok: false, code: 'REQUEST_FAILED' }; } });
@@ -111,6 +112,46 @@ test('automation route updates validate references and AI key binding atomically
   response = await h.post('/api/config', { config_revision: h.config.getConfig().revision, automation,
     ai_base_url: 'https://another.invalid/v1', clear_ai_api_key: true });
   assert.equal(response.status, 400);
+});
+
+test('pending deletion requires the exact current message identities for every removed source', async (t) => {
+  let now = Date.parse('2026-12-06T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const automation = defaults();
+  automation.quiet_hours = { enabled: true, timezone: 'UTC', start: '00:01', end: '23:59' };
+  let newest = '3';
+  const h = await fixture(t, { mode: 'live', automation,
+    tweets: ({ username }) => username === 'bob' ? [{ id: newest, text: 'New capture', author_username: 'bob' }] : [] });
+  h.config.saveConfig({ ...h.config.getConfig(), accounts: ['alice', 'bob'].map((username) => ({ username, check_interval: 30 })) });
+  h.box.baseline('bob', ['1'], '1');
+  h.seed([{ id: '2', text: 'Pending before the edit' }]);
+  const proposal = { accounts: [], config_revision: h.config.getConfig().revision };
+  const remove = (token) => h.post('/api/config', { ...proposal, discard_removed_pending: token });
+
+  const original = await remove();
+  assert.equal(original.status, 409);
+  const first = await original.json();
+  assert.deepEqual(first.removed_pending, [{ source_key: 'alice', pendingCount: 1 }]);
+  h.resume(); await h.worker.tick();
+  const stale = await remove(first.removal_token);
+  assert.equal(stale.status, 409);
+  const second = await stale.json();
+  assert.deepEqual(second.removed_pending, [...first.removed_pending, { source_key: 'bob', pendingCount: 1 }]);
+
+  h.config.saveConfig({ ...h.config.getConfig(), paused: true }); h.worker.setPaused(true);
+  assert.equal(h.worker.messageAction('bob|3', 'skip', true).ok, true);
+  newest = '4'; now += 31000;
+  h.resume(); await h.worker.tick();
+  const sameCounts = await remove(second.removal_token);
+  assert.equal(sameCounts.status, 409);
+  const third = await sameCounts.json();
+  assert.deepEqual(third.removed_pending, second.removed_pending);
+  assert.notEqual(third.removal_token, second.removal_token);
+  assert.deepEqual(h.worker.getDiagnostics().pendingCounts, { alice: 1, bob: 1 });
+  assert.equal((await remove(third.removal_token)).status, 200);
+  await h.worker.tick();
+  assert.deepEqual(h.store.readState('delivery_state.json').value.accounts, {});
+  assert.equal(h.calls.sends.length, 0);
 });
 
 for (const failure of ['rename', 'directory-fsync']) {

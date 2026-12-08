@@ -56,6 +56,27 @@ test('migration queues the verified handover window and does not mutate input or
   assert.deepEqual(restarted.box.get('alice').pending, result.state.accounts.alice.pending);
 });
 
+test('migration preserves collected attachments, articles and quotes until confirmed', () => {
+  const input = setup();
+  const post = input.coverageReport.accounts.alice.tweets[0];
+  post.content = {
+    media: [{ type: 'photo', url: 'https://pbs.twimg.com/media/example.jpg' }],
+    article: { id: '80', title: 'An article', text: 'An article body' },
+    quoted: { id: '90', url: 'https://x.com/bob/status/90', text: 'A quote' },
+  };
+  post.relations.quoteId = '90';
+  const migrated = migrateState(input);
+  assert.equal(migrated.state.version, 2);
+  const live = liveOutbox(migrated.state);
+  const item = live.box.get('alice').pending.find((tweet) => tweet.id === '102');
+  assert.deepEqual(item.content, post.content);
+  assert.deepEqual(item.relations, post.relations);
+  expectCode(() => rollbackState(rollbackInput(input, migrated)), 'MIGRATION_EXTENDED_STATE');
+  live.box.acknowledge('alice', '101', []);
+  live.box.acknowledge('alice', '102', []);
+  assert.deepEqual(rollbackState(rollbackInput(input, migrated, live.snapshot())).state.accounts.alice.pending, []);
+});
+
 test('stable digests ignore object insertion order and preserve string identity and array order', () => {
   assert.equal(stateDigest({ z: ['1', '2'], a: { d: true, b: null } }), stateDigest({ a: { b: null, d: true }, z: ['1', '2'] }));
   assert.notEqual(stateDigest(['1', '2']), stateDigest(['2', '1']));

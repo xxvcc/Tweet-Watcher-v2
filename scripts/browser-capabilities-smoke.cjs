@@ -44,8 +44,8 @@ async function main() {
         const nextKeys = new Set(cfgmod.normalizeAccounts(data.accounts).map(sourceKey));
         const removed = config.accounts.filter((a) => !nextKeys.has(a.source_key) && pendingCounts[a.source_key])
           .map((a) => ({ source_key: a.source_key, pendingCount: pendingCounts[a.source_key] }));
-        if (removed.length && data.discard_removed_pending !== true) return json({ error: '队列需要确认',
-          code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION', removed_pending: removed }, 409);
+        if (removed.length && data.discard_removed_pending !== 'a'.repeat(64)) return json({ error: '队列需要确认',
+          code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION', removed_pending: removed, removal_token: 'a'.repeat(64) }, 409);
         if (removed.length) { confirmedRemovals++; removed.forEach((a) => { delete pendingCounts[a.source_key]; }); }
         revision++;
         config = { ...config, configRevision: revision,
@@ -62,7 +62,7 @@ async function main() {
     }
     if (url.pathname === '/api/logs') return json({ logs: [] });
     if (url.pathname === '/api/status') return json({ runtime, paused: true, status: { runtime, paused: true, configRevision: revision, accounts: {}, diagnostics: {
-      pendingCounts,
+      outboxReady: true, pendingCounts,
       sessions: { default: { lastSuccessAt: Date.now(), status: 'ready' }, backup: { lastFailureAt: Date.now(), status: 'rate-limited', nextRetryAt: Date.now() + 60000 } },
       backfills: { alice: { status: 'collecting', pages: 3, posts: 60, updatedAt: Date.now() } },
     } } });

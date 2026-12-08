@@ -1,6 +1,6 @@
 # 当前验证摘要
 
-当前预发布版本：[`0.3.0-beta.3`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.3)，包括已部署的日志补丁与此前自动化、可靠性及签名升级；本机部署对应关系见[维护交接](SESSION_HANDOFF.md)。更新：2026-12-08。本页区分本版改动与此前版本证据；旧版界面细化见[上线核验](archive/2026-10-30-ui-polish.md)，首轮 UI 升级见[首页与设置记录](archive/2026-10-30-ui-upgrade.md)，此前能力扩展部署见[升级记录](archive/2026-10-30-upgrade.md)，完整链路与故障证据见[拟真演练记录](archive/2026-10-30-simulation.md)，功能实现及此前真实 X 查询见[能力扩展实施记录](archive/2026-10-30-capability-implementation.md)。旧版的生产切换和真实 AI/TG 结果保留在[旧验证归档](archive/2026-10-29-verification-log.md)，不能代替新功能验收。
+[`v0.3.0-beta.4`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.4) 的完整测试计数、隔离浏览器与真实时钟演练结果在发布页记录。本版验证逐条比对 Telegram 说明中的原文和译文，并在压力演练结束时核对待发与补采均已清空。[审计修复对照](archive/2026-12-08-v03-beta4-audit-fixes.md)
 
 ## 2026-12-08：v0.3.0-beta.3 与日志补丁
 

@@ -148,3 +148,25 @@ test('recovery cannot overtake its failed incident during backoff while unrelate
   assert.match(sent[1], /异常提醒.*alice/);
   assert.match(sent[2], /已恢复.*alice/);
 });
+
+test('healthy backlog sweeps perform no writes and legacy ages survive restart in one batch', (t) => {
+  const { alerts, store } = fixture(t);
+  const write = t.mock.method(store, 'writeJSON');
+  const settings = { ...cfg, automation: { alerts: { ...cfg.automation.alerts, backlog_minutes: 1, failure_threshold: 1 } } };
+  const empty = [['alice', []], ['bob', []]];
+  for (const now of [1000, 6000, 11000]) alerts.observeBacklogs(empty, settings, now);
+  assert.equal(write.mock.callCount(), 0);
+  const pending = [['alice', [{ id: '2' }, { id: '3' }]], ['bob', [{ id: '7' }]]];
+  alerts.observeBacklogs(pending, settings, 50000);
+  alerts.observeBacklogs(pending, settings, 55000);
+  assert.equal(write.mock.callCount(), 1);
+  const restarted = createAlerts(store);
+  pending[0][1].shift();
+  restarted.observeBacklogs(pending, settings, 110001);
+  assert.deepEqual(restarted.list().items.map((item) => item.key).sort(), ['backlog:alice', 'backlog:bob']);
+  assert.equal(write.mock.callCount(), 2);
+  restarted.observeBacklogs(empty, settings, 115000);
+  restarted.observeBacklogs(empty, settings, 120000);
+  assert.equal(write.mock.callCount(), 3);
+  assert.equal(restarted.list().items.length, 0);
+});

@@ -1494,56 +1494,66 @@ test('source editor saves List, reply scope, overlapping type filters and conten
   assert.equal(submitted.accounts[1].username, undefined); assert.equal(submitted.media_mode, 'photos'); assert.equal(submitted.enrichment_limit, 3);
 });
 
-test('source replacement lists pending counts before save, cancellation keeps drafts, and confirmation is explicit', async () => {
-  let config = baseConfig(10, { accounts: [{ username: 'alice', source_key: 'alice', fetch_count: 10, check_interval: 300 }] });
-  const confirmations = [], submissions = []; let accepted = false;
+test('removal confirms fresh snapshots when the queue changes, and cancellation keeps the draft', async () => {
+  const accounts = ['alice', 'bob'].map((username) => ({ username, source_key: username, fetch_count: 10, check_interval: 300 }));
+  let config = baseConfig(10, { accounts });
+  const confirmations = [], submissions = [];
+  let accepted = false, changed = false;
+  const first = 'a'.repeat(64), second = 'b'.repeat(64);
   const app = await loadApp(async (url, opts) => {
     if (url === 'api/session') return response({ hasPassword: true, authed: true });
     if (url === 'api/config') {
       if (opts.method === 'POST') {
         const body = JSON.parse(opts.body); submissions.push(body);
+        if (body.discard_removed_pending === first) changed = true;
+        if (body.discard_removed_pending !== second) {
+          const affected = [{ source_key: 'alice', pendingCount: 4 }];
+          if (changed) affected.push({ source_key: 'bob', pendingCount: 1 });
+          return response({ code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION', removed_pending: affected,
+            removal_token: changed ? second : first }, 409);
+        }
         config = baseConfig(11, { accounts: body.accounts }); return response({ ok: true });
       }
       return response(config);
     }
     throw new Error('unexpected ' + url);
   }, { confirm: (message) => { confirmations.push(message); return accepted; } });
-  app.EventSource.instances.at(-1).listeners.status({ data: JSON.stringify({ accounts: {}, diagnostics: { pendingCounts: { alice: 4 } } }) });
-  const mode = app.ids.get('acct-list').children[0].querySelector('[data-role=mode]'); mode.value = 'replies';
-  for (const fn of app.ids.get('settings').listeners.input) fn({ target: mode });
+  app.EventSource.instances.at(-1).listeners.status({ data: JSON.stringify({ accounts: {}, diagnostics: {
+    outboxReady: true, pendingCounts: { alice: 4, bob: 0 } } }) });
+  const rows = app.ids.get('acct-list').children;
+  const mode = rows[0].querySelector('[data-role=mode]'); mode.value = 'replies';
+  rows[1].querySelector('.btn-x').onclick();
   app.ids.get('auth_token').value = 'synthetic-unsaved-secret';
   await app.ids.get('btn-save').onclick();
-  assert.equal(submissions.length, 0); assert.match(confirmations[0], /@alice：4 条待发送消息/);
+  assert.equal(submissions.length, 1); assert.equal(submissions[0].discard_removed_pending, undefined);
+  assert.match(confirmations[0], /@alice：4 条待发送消息/);
   assert.equal(mode.value, 'replies'); assert.equal(app.ids.get('auth_token').value, 'synthetic-unsaved-secret');
-  assert.match(app.ids.get('toast').textContent, /已取消保存/); assert.equal(app.ids.get('btn-save').disabled, false);
+  assert.match(app.ids.get('toast').textContent, /已取消保存/);
   accepted = true; await app.ids.get('btn-save').onclick();
-  assert.equal(submissions.length, 1); assert.equal(submissions[0].discard_removed_pending, true);
-  assert.equal(submissions[0].accounts[0].timeline_mode, 'replies');
+  assert.deepEqual(submissions.map((body) => body.discard_removed_pending), [undefined, undefined, first, second]);
+  assert.match(confirmations[2], /@bob：1 条待发送消息/);
+  assert.equal(submissions.at(-1).accounts[0].timeline_mode, 'replies');
+  assert.match(app.ids.get('toast').textContent, /配置已保存/);
 });
 
-test('server pending-removal conflict confirms fresh counts and retries without treating it as a remote configuration edit', async () => {
-  let config = baseConfig(10, { accounts: [{ username: 'alice', source_key: 'alice', fetch_count: 10, check_interval: 300 }] });
-  const confirmations = [], submissions = []; let accepted = false;
+test('opening and saving an unrelated setting preserves commas and backslashes inside filter keywords', async () => {
+  const keywords = ['red, green', '黑，白', 'folder\\', 'a\\,b', '正常'];
+  const config = baseConfig(10, { accounts: [{ username: 'alice', filters: { include: keywords, exclude: keywords } }] });
+  let submitted;
   const app = await loadApp(async (url, opts) => {
     if (url === 'api/session') return response({ hasPassword: true, authed: true });
     if (url === 'api/config') {
-      if (opts.method === 'POST') {
-        const body = JSON.parse(opts.body); submissions.push(body);
-        if (!body.discard_removed_pending) return response({ code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION',
-          error: '队列需要确认', removed_pending: [{ source_key: 'alice', pendingCount: 7 }] }, 409);
-        config = baseConfig(11, { accounts: [] }); return response({ ok: true });
-      }
+      if (opts.method === 'POST') { submitted = JSON.parse(opts.body); return response({ ok: true }); }
       return response(config);
     }
     throw new Error('unexpected ' + url);
-  }, { confirm: (message) => { confirmations.push(message); return accepted; } });
-  app.ids.get('acct-list').children[0].querySelector('.btn-x').onclick();
+  });
+  const chat = app.ids.get('tg_chat_id'); chat.value = '42';
+  for (const listener of app.ids.get('settings').listeners.input) listener({ target: chat });
   await app.ids.get('btn-save').onclick();
-  assert.equal(submissions.length, 1); assert.match(confirmations[0], /@alice：7 条待发送消息/);
-  assert.match(app.ids.get('toast').textContent, /已取消保存/);
-  accepted = true; await app.ids.get('btn-save').onclick();
-  assert.equal(submissions.length, 3); assert.equal(submissions[2].discard_removed_pending, true);
-  assert.equal(submissions[2].config_revision, 10); assert.match(app.ids.get('toast').textContent, /配置已保存/);
+  assert.ok(submitted, app.ids.get('toast').textContent);
+  assert.deepEqual(submitted.accounts[0].filters.include, keywords);
+  assert.deepEqual(submitted.accounts[0].filters.exclude, keywords);
 });
 
 test('filter and page-size edits retain source identity and do not ask to discard its pending queue', async () => {
@@ -1855,8 +1865,8 @@ test('pending summaries distinguish missing or malformed diagnostics from a conf
     }));
     throw new Error('unexpected ' + url);
   });
-  const send = (pendingCounts) => app.EventSource.instances.at(-1).listeners.status({ data: JSON.stringify({
-    running: true, accounts: {}, runtime: aiTestRuntime, diagnostics: { pendingCounts, sessions: {}, backfills: {} },
+  const send = (pendingCounts, outboxReady = true) => app.EventSource.instances.at(-1).listeners.status({ data: JSON.stringify({
+    running: true, accounts: {}, runtime: aiTestRuntime, diagnostics: { outboxReady, pendingCounts, sessions: {}, backfills: {} },
   }) });
   assert.equal(app.ids.get('stat-pending').textContent, '—');
   for (const counts of [{}, { alice: -1 }, { alice: 0.5 }]) {
@@ -1867,6 +1877,10 @@ test('pending summaries distinguish missing or malformed diagnostics from a conf
   send({ alice: 4 });
   assert.equal(app.ids.get('stat-pending').textContent, '4');
   assert.match(app.ids.get('cards').querySelector('.card-pending').textContent, /待发送 4/);
+  send({ alice: 0 }, false);
+  assert.equal(app.ids.get('stat-pending').textContent, '—');
+  assert.match(app.ids.get('overview-delivery').textContent, /待确认/);
+  assert.doesNotMatch(app.ids.get('cards').querySelector('.card-pending').textContent, /待发送 0/);
   send({ alice: 0 });
   assert.equal(app.ids.get('stat-pending').textContent, '0');
   assert.equal(app.ids.get('stat-pending').dataset.state, 'clear');
@@ -1980,7 +1994,7 @@ test('unchanged session details retain their DOM while stale catchup data is lab
     throw new Error('unexpected ' + url);
   });
   const diagnostic = {
-    pendingCounts: { alice: 2 },
+    outboxReady: true, pendingCounts: { alice: 2 },
     backfills: { alice: { status: 'collecting', pages: 2, posts: 40 } },
     sessions: { default: { status: 'healthy', lastSuccessAt: app.clock.wall } },
   };
@@ -2150,7 +2164,7 @@ test('friendly error summaries preserve literal details and expanded state acros
   const stream = app.EventSource.instances.at(-1);
   const send = (account, paused = false) => stream.listeners.status({ data: JSON.stringify({
     running: true, paused, accounts: { alice: account }, runtime: aiTestRuntime,
-    diagnostics: { pendingCounts: { alice: 0 }, sessions: {}, backfills: {} },
+    diagnostics: { outboxReady: true, pendingCounts: { alice: 0 }, sessions: {}, backfills: {} },
   }) });
   const budgetError = '本轮页数预算尚未覆盖上次水位，未推进水位';
   send({ ok: false, lastError: budgetError });
@@ -2231,4 +2245,24 @@ test('activity error disclosures retain original text, reading position and expa
   assert.equal(disclosure.open, true);
   assert.equal(original.textContent, failure.msg);
   assert.equal(app.requests.some((request) => request.opts.method === 'POST'), false);
+});
+
+test('a fresh corrupt orphan can be explicitly reset from the diagnostics panel', async () => {
+  const orphan = 'orphan:' + 'a'.repeat(64);
+  let confirmations = 0;
+  const app = await loadApp(async (url) => {
+    if (url === 'api/session') return response({ hasPassword: true, authed: true });
+    if (url === 'api/config') return response(baseConfig(10, { runtime: aiTestRuntime }));
+    if (url === 'api/catchup/reset') return response({ ok: true, message: '清理完成' });
+    throw new Error('unexpected ' + url);
+  }, { confirm: () => ++confirmations === 2 });
+  const stream = app.EventSource.instances.at(-1);
+  stream.listeners.status({ data: JSON.stringify({ running: true, accounts: {}, runtime: aiTestRuntime,
+    diagnostics: { backfills: { [orphan]: { active: true, sourceKey: orphan, status: 'corrupt', error: '补采损坏' } } } }) });
+  const reset = app.ids.get('backfill-progress').querySelector('button');
+  assert.match(reset.textContent, /孤立补采/);
+  await reset.onclick(); await reset.onclick();
+  const requests = app.requests.filter((r) => r.url === 'api/catchup/reset');
+  assert.equal(requests.length, 1);
+  assert.deepEqual(JSON.parse(requests[0].opts.body), { source_key: orphan, config_revision: 10 });
 });

@@ -1689,6 +1689,23 @@ test('a saved unchanged config repairs a missing native state marker before poll
   } finally { harness.restore(); }
 });
 
+test('manual source tests match each exact key when posts and replies share a username', async () => {
+  const modes = [];
+  const cfg = watcherConfig();
+  cfg.accounts = ['replies', 'posts'].map((timeline_mode) => ({ username: 'Alice', timeline_mode }));
+  const h = loadWorker({ mode: 'read-only', config: () => cfg, telegram: noSendTelegram,
+    twscrape: { async fetchTweets({ source }) {
+      modes.push(source.timeline_mode);
+      return { ok: true, tweets: [], coverage: { complete: true, exhausted: true } };
+    } } });
+  try {
+    for (const key of ['alice', 'replies:alice', 'ALICE']) assert.equal((await h.worker.testCollector(key)).ok, true);
+    cfg.accounts.reverse();
+    for (const key of ['replies:alice', 'alice']) assert.equal((await h.worker.testCollector(key)).ok, true);
+    assert.deepEqual(modes, ['posts', 'replies', 'posts', 'replies', 'posts']);
+  } finally { h.restore(); }
+});
+
 test('read-only scheduler never touches config or outbox while manual collection remains available', { concurrency: false }, async () => {
   let reads = 0;
   let fetches = 0;

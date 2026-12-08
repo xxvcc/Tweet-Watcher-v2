@@ -57,6 +57,7 @@ async function runSoak() {
   for (const username of ['alice', 'bob']) h.sources.set('user:' + username,
     [tweet(baselines[username], username, { text: 'Synthetic soak initial baseline ' + username })]);
   const expected = [], samples = [], publications = [];
+  const translations = new Map();
   let injected429 = null, delayedAi = null, startedAt, pausedAt = null, pauseEvents = null, publishedRounds = 0;
   h.tgFault = (call) => {
     if (!injected429) {
@@ -66,11 +67,15 @@ async function runSoak() {
     }
   };
   h.aiFault = (call) => {
-    if (!delayedAi) {
-      delayedAi = call;
-      return { delayMs: 1000, body: { choices: [{ finish_reason: 'stop', message: { role: 'assistant',
-        content: '中文慢响应译文：' + call.body.messages.at(-1).content } }] } };
-    }
+    const original = call.body.messages.at(-1).content;
+    const id = original.match(/item (\d+)$/)?.[1];
+    assert.ok(id, 'AI input must identify the synthetic post');
+    const translated = '模拟翻译：这是该条更新的中文正文。编号 ' + id;
+    translations.set(id, translated);
+    const slow = !delayedAi;
+    if (slow) delayedAi = call;
+    return { delayMs: slow ? 1000 : 0, body: { choices: [{ finish_reason: 'stop',
+      message: { role: 'assistant', content: translated } }] } };
   };
   const count = (type) => h.events.filter((event) => event.type === type).length;
   const pending = () => Object.values(h.read('delivery_state.json')?.accounts || {}).reduce((sum, record) => sum + record.pending.length, 0);
@@ -103,7 +108,7 @@ async function runSoak() {
             url: `https://video.twimg.com/ext_tw_video/${id}/pu/vid/soak-${id}.mp4` }] } },
       ];
       h.sources.get('user:' + username).unshift(tweet(id, username,
-        { text: `Synthetic real-clock round ${round} from ${username}, item ${id}`, media }));
+        { text: `Synthetic real-clock round ${round} from ${username}, item ${id}`, media, topLevel: username === 'bob' }));
       expected.push({ username, id, round, publishedAt, parts: [username === 'alice' ? 'photo' : 'album'] });
     }
     publishedRounds = round; publications.push({ round, at: publishedAt, elapsedSeconds: (publishedAt - startedAt) / 1000 });
@@ -145,6 +150,8 @@ async function runSoak() {
     for (const call of h.accepted) {
       const caption = call.method === 'sendMediaGroup' ? JSON.parse(call.fields.media)[0]?.caption : call.fields.caption;
       assert.ok(caption?.includes('Synthetic real-clock round '), 'each short post must retain its body in the media caption');
+      const [id] = partIdentity(call).split(':');
+      assert.ok(translations.has(id) && caption.includes(translations.get(id)), 'each caption must include its own translation');
       assert.ok(caption.length <= 1024 && caption.isWellFormed());
     }
     assert.ok(injected429 && delayedAi); assert.equal(count('telegram'), 21); assert.equal(count('ai'), 20);

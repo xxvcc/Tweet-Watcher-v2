@@ -68,7 +68,9 @@
       err.status = res.status;
       err.controlPending = data?.controlPending === true;
       err.code = data?.code;
-      if (data?.code === 'PENDING_REMOVAL_REQUIRES_CONFIRMATION') err.removedPending = data.removed_pending;
+      if (data?.code === 'PENDING_REMOVAL_REQUIRES_CONFIRMATION') {
+        err.removedPending = data.removed_pending; err.removalToken = data.removal_token;
+      }
       throw err;
     }
     return data || {};
@@ -464,7 +466,7 @@
     : a.timeline_mode === 'replies' ? '帖子与回复' : '帖子'; }
   function pendingCounts() {
     const counts = statusData.diagnostics?.pendingCounts;
-    if (!statusIsFresh(lastStatusAt) || !counts || typeof counts !== 'object' || Array.isArray(counts)
+    if (statusData.diagnostics?.outboxReady !== true || !statusIsFresh(lastStatusAt) || !counts || typeof counts !== 'object' || Array.isArray(counts)
       || Object.values(counts).some((value) => !Number.isSafeInteger(value) || value < 0)
       || accountsCfg.some((source) => !Object.prototype.hasOwnProperty.call(counts, accountKey(source)))) return null;
     return counts;
@@ -476,7 +478,7 @@
     return Number.isSafeInteger(total) ? total : null;
   }
   function catchupLabel(job) {
-    return ({ collecting: '补采中', ready: '已覆盖，等待入队' })[job.status] || '补采状态待确认';
+    return ({ collecting: '补采中', ready: '已覆盖，等待入队', corrupt: '补采证据损坏', unavailable: '补采文件暂时无法读取' })[job.status] || '补采状态待确认';
   }
   function savedCount(value) { return Number.isSafeInteger(value) && value >= 0 ? value : '—'; }
   function catchupSummary(job) {
@@ -1247,6 +1249,21 @@
 
   const filterReasons = { 'repost-disabled': '未选择转推类型', 'reply-disabled': '未选择回复类型', 'quote-disabled': '未选择引用类型',
     'original-disabled': '未选择原创类型', 'excluded-keyword': '命中了排除关键词', 'required-keyword-missing': '没有命中包含关键词' };
+  function formatKeywords(words = []) {
+    return words.map((word) => word.replace(/[\\,，]/g, '\\$&')).join(', ');
+  }
+  function parseKeywords(value) {
+    const words = [];
+    let word = '';
+    for (let index = 0; index < value.length; index++) {
+      const character = value[index];
+      if (character === '\\' && /[\\,，]/.test(value[index + 1] || '')) word += value[++index];
+      else if (character === ',' || character === '，') { words.push(word.trim()); word = ''; }
+      else word += character;
+    }
+    words.push(word.trim());
+    return words.filter(Boolean);
+  }
   function addRulePreview(policy, row) {
     const section = el('div', 'rule-preview');
     const text = el('textarea'); text.rows = 3; text.maxLength = 20000; text.placeholder = '粘贴一段样例正文，检查当前筛选草稿';
@@ -1268,8 +1285,8 @@
       const current = () => generation === panelGeneration && request === previewRequest && section.isConnected;
       if (!text.value.trim()) { result.textContent = '请先输入样例正文'; result.classList.remove('hidden'); text.focus(); return; }
       const get = (role) => row.querySelector('[data-role=' + role + ']');
-      const filters = { include: get('include').value.split(/[,，]/).map((word) => word.trim()).filter(Boolean),
-        exclude: get('exclude').value.split(/[,，]/).map((word) => word.trim()).filter(Boolean) };
+      const filters = { include: parseKeywords(get('include').value),
+        exclude: parseKeywords(get('exclude').value) };
       for (const key of ['originals', 'reposts', 'replies', 'quotes']) filters[key] = get(key).checked;
       button.disabled = true; result.textContent = '正在预演…'; result.classList.remove('hidden');
       try {
@@ -1461,8 +1478,8 @@
       const label = el('label', 'check-label'); label.append(input, document.createTextNode(text)); types.appendChild(label);
     }
     policy.appendChild(types);
-    const include = field('include', (filters.include || []).join(', '), '包含关键词'); include.placeholder = '任一包含词，用逗号分隔'; include.maxLength = 3030;
-    const exclude = field('exclude', (filters.exclude || []).join(', '), '排除关键词'); exclude.placeholder = '任一排除词，用逗号分隔'; exclude.maxLength = 3030;
+    const include = field('include', formatKeywords(filters.include), '包含关键词'); include.placeholder = '逗号分隔，词内逗号前加反斜杠'; include.maxLength = 6060;
+    const exclude = field('exclude', formatKeywords(filters.exclude), '排除关键词'); exclude.placeholder = '逗号分隔，词内逗号前加反斜杠'; exclude.maxLength = 6060;
     policy.append(labelled('包含关键词', include), labelled('排除关键词', exclude)); body.appendChild(policy);
     addRulePreview(policy, row);
     addSourceRouting(body, a);
@@ -1536,8 +1553,7 @@
         const input = get(role), number = Number(input.value);
         if (!Number.isSafeInteger(number) || number < min || number > max) invalidSetting(input, label + '需为 ' + min + '–' + max + ' 的整数');
       }
-      const keywords = (role) => get(role).value.split(/[,，]/).map((word) => word.trim()).filter(Boolean);
-      const filters = { include: keywords('include'), exclude: keywords('exclude') };
+      const filters = { include: parseKeywords(get('include').value), exclude: parseKeywords(get('exclude').value) };
       ['originals', 'reposts', 'replies', 'quotes'].forEach((key) => { filters[key] = get(key).checked; });
       const source = type === 'user' ? { username: value.replace(/^@/, ''), source_type: 'user', timeline_mode: get('mode').value }
         : type === 'list' ? { source_type: 'list', list_id: value } : { source_type: 'search', query: value };
@@ -1656,8 +1672,26 @@
     const progress = $('backfill-progress');
     const jobs = Object.values(diagnostic.backfills || {}).filter((job) => job && typeof job === 'object');
     const errors = jobs.filter((job) => job.error).length;
-    progress.textContent = !current || !diagnostic.backfills ? '补采状态待确认' : !jobs.length ? '无待补采'
-      : jobs.length + ' 个任务' + (errors ? ' · ' + errors + ' 个异常' : '') + ' · 详情见来源卡片';
+    const orphanKeys = jobs.filter((job) => job.status === 'corrupt' && /^orphan:[a-f0-9]{64}$/.test(job.sourceKey))
+      .map((job) => job.sourceKey);
+    const progressText = !current || !diagnostic.backfills ? '补采状态待确认' : !jobs.length ? '无待补采'
+      : jobs.length + ' 个任务' + (errors ? ' · ' + errors + ' 个异常' : '') + (orphanKeys.length ? ' · 含已移除来源' : ' · 详情见来源卡片');
+    const canReset = current && statusData.runtime?.collectionEnabled === true;
+    const progressSignature = JSON.stringify([progressText, canReset, orphanKeys]);
+    if (progress.dataset.signature !== progressSignature) {
+      progress.dataset.signature = progressSignature;
+      progress.textContent = progressText;
+      if (canReset) for (const key of orphanKeys) {
+        const reset = el('button', 'btn-ghost btn-sm', '清理损坏的孤立补采 ' + key.slice(7, 15));
+        reset.type = 'button';
+        reset.onclick = () => {
+          if (window.confirm('清理这份已移除来源的损坏补采记录？已保存的采集水位和待发消息会保留。')) {
+            return runXQuery(reset, 'api/catchup/reset', () => ({ source_key: key }), showXResult);
+          }
+        };
+        progress.appendChild(reset);
+      }
+    }
     progress.dataset.state = !current || !diagnostic.backfills ? 'unknown' : errors ? 'warning' : jobs.length ? 'pending' : 'clear';
     if ($('overview-ai')) {
       $('overview-ai').textContent = !loadedAiSettings ? '配置待载入' : !loadedAiSettings.enabled ? '未启用'
@@ -1827,20 +1861,6 @@
     renderAiTestControl();
     renderQueryControls();
   }
-  function sourceIdentity(source) {
-    const type = source.source_type || 'user';
-    return JSON.stringify(type === 'search' ? [type, source.query?.trim()]
-      : type === 'list' ? [type, source.list_id]
-        : ['user', (source.username || '').replace(/^@/, '').toLowerCase(), source.timeline_mode || 'posts']);
-  }
-  function removedPendingSources(accounts) {
-    const identities = new Set(accounts.map(sourceIdentity));
-    return accountsCfg.filter((source) => !identities.has(sourceIdentity(source))).map((source) => {
-      const key = accountKey(source);
-      const count = statusData.diagnostics?.pendingCounts?.[key] ?? statusData.accounts?.[key]?.pendingCount ?? 0;
-      return { source_key: key, pendingCount: count };
-    }).filter((source) => Number.isSafeInteger(source.pendingCount) && source.pendingCount > 0);
-  }
   function confirmPendingRemoval(sources) {
     if (!Array.isArray(sources) || !sources.length || sources.some((source) => typeof source?.source_key !== 'string'
       || !Number.isSafeInteger(source.pendingCount) || source.pendingCount <= 0)) {
@@ -1861,8 +1881,6 @@
     const generation = panelGeneration;
     // Validate every tab while fields can still receive focus and native validity hints.
     const payload = collectPayload();
-    const removed = removedPendingSources(payload.accounts);
-    if (removed.length) { confirmPendingRemoval(removed); payload.discard_removed_pending = true; }
     configSaveInFlight = true;
     let rejectedTarget = null;
     renderSaveState();
@@ -1870,14 +1888,16 @@
     try {
       const options = { generation, signal: request.signal };
       let r;
-      try { r = await api('POST', 'api/config', payload, options); }
-      catch (error) {
-        if (error.code !== 'PENDING_REMOVAL_REQUIRES_CONFIRMATION') throw error;
-        // Newly queued messages may be absent from the last status frame. The
-        // server refuses the save first and supplies the authoritative counts.
-        confirmPendingRemoval(error.removedPending);
-        if (!panelActive || generation !== panelGeneration || request.signal?.aborted) throw new Error('请求已取消');
-        r = await api('POST', 'api/config', { ...payload, discard_removed_pending: true }, options);
+      for (;;) {
+        try { r = await api('POST', 'api/config', payload, options); break; }
+        catch (error) {
+          if (error.code !== 'PENDING_REMOVAL_REQUIRES_CONFIRMATION') throw error;
+          if (typeof error.removalToken !== 'string' || !/^[a-f0-9]{64}$/.test(error.removalToken)
+              || error.removalToken === payload.discard_removed_pending) throw new Error('无法核对待发送队列，请重新载入后再保存');
+          confirmPendingRemoval(error.removedPending);
+          if (!panelActive || generation !== panelGeneration || request.signal?.aborted) throw new Error('请求已取消');
+          payload.discard_removed_pending = error.removalToken;
+        }
       }
       SECRET_FIELDS.forEach((id) => { $(id).value = ''; });
       SECRET_FIELDS.forEach(refreshReveal);

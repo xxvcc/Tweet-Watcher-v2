@@ -383,7 +383,9 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
     }
     accounts = cfgmod.normalizeAccounts(b.accounts);
   }
-  if (b.discard_removed_pending !== undefined && typeof b.discard_removed_pending !== 'boolean') {
+  const confirmation = b.discard_removed_pending;
+  if (confirmation !== undefined && typeof confirmation !== 'boolean'
+      && !(typeof confirmation === 'string' && /^[a-f0-9]{64}$/.test(confirmation))) {
     return res.status(400).json({ ok: false, error: '移除待发送队列的确认参数无效' });
   }
   const nextKeys = new Set(accounts.map(cfgmod.sourceKey));
@@ -391,17 +393,15 @@ app.post('/api/config', requireAuth, requireCsrf, (req, res) => {
   if (removedSources.length) {
     // Read the worker's current outbox, not the browser's potentially stale
     // status snapshot. This check and the configuration commit are synchronous.
-    const diagnostic = diagnostics();
-    // A failed write can leave captured messages only in an uncommitted
-    // candidate. Never interpret the old committed counts as an empty queue.
-    if (diagnostic.outboxReady !== true) return res.status(503).json({ ok: false, code: 'OUTBOX_NOT_READY',
+    const { queues, ready } = worker.pendingRemoval(removedSources.map(cfgmod.sourceKey));
+    if (ready !== true) return res.status(503).json({ ok: false, code: 'OUTBOX_NOT_READY',
       error: '待发送队列仍有未确认的存储事务，请恢复存储并等待队列恢复后再删除或替换来源' });
-    const pending = diagnostic.pendingCounts || {};
-    const affected = removedSources.map((source) => ({
-      source_key: cfgmod.sourceKey(source), pendingCount: pending[cfgmod.sourceKey(source)] || 0,
-    })).filter((source) => source.pendingCount > 0);
-    if (affected.length && b.discard_removed_pending !== true) return res.status(409).json({ ok: false, code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION',
-      error: '删除或替换的来源仍有待发送消息，请确认移除这些队列后再保存', removed_pending: affected });
+    const affected = queues.filter(([, ids]) => ids.length).map(([source_key, ids]) => ({ source_key, pendingCount: ids.length }));
+    if (affected.length) {
+      const token = crypto.createHash('sha256').update(JSON.stringify([currentRevision, queues])).digest('hex');
+      if (confirmation !== token) return res.status(409).json({ ok: false, code: 'PENDING_REMOVAL_REQUIRES_CONFIRMATION',
+        error: '删除或替换的来源仍有待发送消息，请确认当前队列后再保存', removed_pending: affected, removal_token: token });
+    }
   }
   let tg_chat_id = cur.tg_chat_id;
   if (b.tg_chat_id !== undefined) {
@@ -752,8 +752,12 @@ app.get('/api/stream', requireAuth, (req, res) => {
     const idLine = id == null ? '' : `id: ${id}\n`;
     try { res.write(`event: ${event}\n${idLine}data: ${JSON.stringify(data)}\n\n`); } catch (_) { closeStream(true); }
   };
-  const onStatus = (s) => {
-    try { send('status', { ...s, diagnostics: diagnostics() }); }
+  const onStatus = (s, frame = {}) => {
+    try {
+      // The emitter passes one frame to every subscriber of this broadcast.
+      frame.status ??= { ...s, diagnostics: diagnostics() };
+      send('status', frame.status);
+    }
     catch (_) { closeStream(); } // Diagnostic storage failures must not escape a worker event callback.
   };
   const onLog = (l) => send('log', l, l.id);

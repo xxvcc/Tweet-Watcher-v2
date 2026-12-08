@@ -1,6 +1,6 @@
 # Tweet Watcher v2
 
-使用 **twscrape 采集 X、通过 Telegram 推送**的中文监控面板。当前预发布版本 **[0.3.0-beta.3](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.3)**，支持账号/回复、List、关键词来源、持续补采和持久媒体投递。默认关闭外部请求，支持独立的只读验证模式。
+使用 **twscrape 采集 X、通过 Telegram 推送**的中文监控面板。当前预发布版本 **[0.3.0-beta.4](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.4)**，支持账号/回复、List、关键词来源、持续补采和持久媒体投递。默认关闭外部请求，支持独立的只读验证模式。
 
 采集器继续固定到 twscrape `725ff165`（0.21.1 加签名 URL 修复），适配哈希命名的签名脚本与更新后的 GraphQL 接口；签名资源在单次初始化内有界复用，预算、地址和重定向错误保留准确分类。短文图文合并与长文完整分段继续保留，规则与状态兼容见[内容指南](docs/COLLECTION_FEATURES.md#内容与-telegram)。实际部署与验证结果分别见[维护交接](docs/SESSION_HANDOFF.md)和[验证摘要](docs/VERIFICATION.md)，本地版本更新不等于 GitHub 发布。
 
@@ -54,7 +54,9 @@ npm start
 
 ## 已验证与边界
 
-`0.3.0-beta.3` 汇总消息中心与自动化、可靠性修复、采集器签名升级和逐条 AI/Telegram 诊断日志。日志补丁已于 2026-12-08 部署本机，独立快照 Node **563/563**、Python **73/73** 通过，恢复后五来源采集正常。运行快照保留 `0.3.0-beta.2` 包版本，应用代码与本次发布一致；版本与文档更新不替换该快照。具体验证与发布对应关系见[本次记录](docs/archive/2026-12-08-logging-deployment.md)。
+本版修复来源删除确认、顶层推文字段兼容、共享摘要容量、补采故障隔离和跨目标去重等 17 项审计发现。可按编号查看对应改动与回归。完整测试与本机切换记录见发布页。[修复对照](docs/archive/2026-12-08-v03-beta4-audit-fixes.md) · [发布记录](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.4)
+
+上一版 `0.3.0-beta.3` 汇总消息中心与自动化、可靠性修复、采集器签名升级和逐条 AI/Telegram 诊断日志。日志补丁已于 2026-12-08 部署本机，独立快照 Node **563/563**、Python **73/73** 通过，恢复后五来源采集正常。运行快照保留 `0.3.0-beta.2` 包版本，应用代码与本次发布一致；版本与文档更新不替换该快照。具体验证与发布对应关系见[本次记录](docs/archive/2026-12-08-logging-deployment.md)。
 
 此前 `0.3.0-beta.2` 已推送 GitHub `main` 并于 2026-12-06 部署本机，包含自动化功能与逐行审计修复；该阶段未单独创建 GitHub Release，其改动归入本次 `0.3.0-beta.3` 发布。526 项 Node、73 项 Python、完整链路/压力/强杀恢复、7 套浏览器及五分钟调度检查通过；上线前认证只读预检及恢复后四来源采集通过。详见[修复与上线记录](docs/archive/2026-12-06-v03-fixes-deployment.md)。
 

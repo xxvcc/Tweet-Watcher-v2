@@ -482,3 +482,97 @@ test('committed-checkpoint search replay retains the original overlap window', a
   assert.equal(result.coverage.windowStartId, initial.coverage.windowStartId);
   assert.equal(h.sessions.length, 0); assert.equal(h.requests.length, 0);
 });
+
+test('terminal thread at exactly the visible limit is complete, while continuation and additional posts are truncated', async () => {
+  const replies = ['120', '121', '122', '123'].map((id) => {
+    const value = tweet(id); value.legacy.conversation_id_str = '120'; return value;
+  });
+  for (const [count, cursor, complete] of [[2, null, true], [3, null, true], [4, null, false], [3, 'more', false]]) {
+    const result = await harness([page(replies.slice(0, count), cursor, 'detail')]).inspectTweet({
+      ...input, id: '120', kind: 'thread', limit: 2,
+    });
+    assert.equal(result.ok, true); assert.equal(result.complete, complete); assert.equal(result.truncated, !complete);
+    assert.equal(result.tweets.length, Math.min(count, 3));
+  }
+});
+
+test('source-scoped stage corruption is visible without rereading page bodies for each subscriber', async (t) => {
+  const state = privateState(t);
+  const h = harness([page(['120'], 'next')], state);
+  assert.equal((await h.fetchTweets({ ...input, sinceId: '100' })).code, 'INCOMPLETE_COVERAGE');
+  const name = fs.readdirSync(state.directory).find((file) => file.startsWith('catchup-'));
+  const read = t.mock.method(state.storage, 'readState');
+  state.store.refresh();
+  const initialReads = read.mock.callCount();
+  for (let i = 0; i < 25; i++) assert.equal(h.getCatchups(['alice']).alice.pages, 1);
+  state.store.refresh();
+  assert.equal(read.mock.callCount(), initialReads);
+  const saved = fs.readFileSync(path.join(state.directory, name));
+  const savedText = saved.toString();
+  const modified = savedText.replace('"schema": 1', '"schema": 2');
+  assert.equal(Buffer.byteLength(modified), saved.length);
+  assert.notEqual(modified, savedText);
+  fs.writeFileSync(path.join(state.directory, name), modified);
+  let later = Date.now() + 61000;
+  t.mock.method(Date, 'now', () => later);
+  h.pruneCatchups(['alice']);
+  assert.equal(h.getCatchups(['alice']).alice.status, 'corrupt');
+  fs.writeFileSync(path.join(state.directory, name), saved);
+  later += 61000;
+  read.mock.mockImplementationOnce(() => ({ status: 'corrupt', error: Object.assign(new Error('transient'), { code: 'EIO' }) }));
+  h.pruneCatchups([]);
+  assert.equal(Object.values(h.getCatchups([]))[0].status, 'unavailable');
+  assert.ok(fs.existsSync(path.join(state.directory, name)));
+  state.store.refresh();
+  assert.equal(h.getCatchups(['alice']).alice.status, 'collecting');
+  state.storage.writeJSON(name, { schema: 1 });
+  h.pruneCatchups(['alice', 'bob']);
+  assert.equal(h.getCatchups(['alice', 'bob']).alice.status, 'corrupt');
+  const orphan = Object.keys(h.getCatchups([]))[0];
+  assert.match(orphan, /^orphan:[0-9a-f]{64}$/);
+  assert.throws(() => h.resetCatchup(orphan, ['alice']));
+  assert.equal((await h.fetchTweets({ ...input, sinceId: '100' })).code, 'CATCHUP_CORRUPT');
+  fs.writeFileSync(path.join(state.directory, name), saved);
+  h.pruneCatchups(['alice', 'bob']);
+  assert.equal(h.getCatchups(['alice']).alice.status, 'collecting');
+  state.storage.writeJSON(name, { schema: 1 });
+  h.pruneCatchups(['bob']);
+  assert.ok(fs.existsSync(path.join(state.directory, name)));
+  h.resetCatchup(orphan, ['bob']);
+  assert.deepEqual(h.getCatchups(), {});
+  assert.equal(fs.existsSync(path.join(state.directory, name)), false);
+});
+
+test('warm user cache and restarted catchups return identity evidence, migration exports a fresh independent round', async (t) => {
+  const state = privateState(t);
+  const current = page(['120', '100'], null);
+  const h = harness([current, current, current], { ...state, cache: 900000 });
+  const cold = await h.fetchTweets({ ...input, sinceId: '100', catchup: false });
+  const warm = await h.fetchTweets({ ...input, sinceId: '100' });
+  assert.equal(warm.evidence.length, warm.coverage.pages + 1);
+  assert.deepEqual(cold.evidence[0], warm.evidence[0]);
+  assert.equal(h.requests.filter((r) => r.op === 'user').length, 1);
+  const prior = state.store.load('alice');
+  const replay = await harness([], state).fetchTweets({ ...input, sinceId: '100', localOnly: true });
+  assert.deepEqual(replay.evidence, warm.evidence);
+  const fresh = await h.fetchTweets({ ...input, sinceId: '100', migrationEvidence: true });
+  assert.equal(fresh.evidence.length, fresh.coverage.pages + 1);
+  assert.equal(h.requests.filter((r) => r.op === 'user').length, 2);
+  assert.deepEqual(state.store.load('alice'), prior);
+  const docs = fresh.evidence.map(({ file }) => JSON.parse(fs.readFileSync(path.join(state.directory, file))));
+  assert.equal(docs[0].operation, 'user');
+  assert.deepEqual(docs.map((d) => d.runId), [docs[0].runId, docs[0].runId]);
+  assert.ok(docs.every((d, i) => d.sha256 === fresh.evidence[i].sha256));
+  const evidenceHashes = docs.map((doc) => createHash('sha256').update(JSON.stringify(doc.data)).digest('hex'));
+  assert.deepEqual(evidenceHashes, fresh.evidence.map((descriptor) => descriptor.sha256));
+  const { migrateState, stateDigest } = require('../lib/migration');
+  const sourceState = { version: 1, accounts: { alice: { sent: ['100'], watermark: '100', pending: [], destination: null, gap: null } } };
+  const destinationBinding = 'b'.repeat(64);
+  const candidate = migrateState({ sourceState, destinationBinding, accounts: ['alice'], coverageReport: {
+    version: 1, sourceStateHash: stateDigest(sourceState), destinationBinding, accounts: { alice: {
+      sinceId: '100', ok: fresh.ok, coverage: fresh.coverage, tweets: fresh.tweets, evidenceHashes,
+    } },
+  } });
+  assert.deepEqual(candidate.manifest.accounts.alice.evidenceHashes, evidenceHashes);
+  assert.deepEqual(candidate.state.accounts.alice.pending.map((post) => post.id), ['120']);
+});

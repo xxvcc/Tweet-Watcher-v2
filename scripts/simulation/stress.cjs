@@ -36,6 +36,7 @@ async function drain(h, max = 12) {
     if (!pendingCount(h) && !Object.keys((await h.rpc('snapshot')).diagnostics.backfills).length) return;
   }
   assert.equal(pendingCount(h), 0, 'backlog did not drain within the bounded recovery rounds');
+  assert.deepEqual(Object.keys((await h.rpc('snapshot')).diagnostics.backfills), [], 'catchup tasks did not drain');
 }
 
 async function sustainedLoad() {

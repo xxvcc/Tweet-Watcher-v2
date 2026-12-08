@@ -27,6 +27,10 @@ const modules = new Map([
   ['../lib/runtime', { status: () => ({ collectionEnabled: enabled }), blocked: () => enabled ? null : { ok: false, code: 'RUNTIME_DISABLED' } }],
   ['../lib/worker', Object.fromEntries(['testCollector', 'inspectTweet', 'listMembers', 'testSession', 'resetCatchup'].map((name) => [name,
     async (...args) => { calls.push([name, ...args]); return operation(name, ...args); }]).concat([
+      ['pendingRemoval', (keys) => {
+        if (pending instanceof Error) throw pending;
+        return { ready: outboxReady, queues: keys.map((key) => [key, Array.from({ length: pending[key] || 0 }, (_, i) => String(i + 1))]) };
+      }],
       ['getDiagnostics', () => {
         if (pending instanceof Error) throw pending;
         return { sessions: { default: { status: 'ready', lastSuccessAt: 123 } }, backfills: {}, pendingCounts: pending, outboxReady };
@@ -104,7 +108,11 @@ test('removing or replacing a source with current pending messages requires expl
     assert.equal(writes.length, 0);
     assert.equal(cfg.accounts[0].username, 'alice');
   }
-  const result = await post('/api/config', { config_revision: 7, accounts: [], discard_removed_pending: true });
+  const stale = await post('/api/config', { config_revision: 7, accounts: [], discard_removed_pending: true });
+  assert.equal(stale.status, 409);
+  const token = (await stale.json()).removal_token;
+  assert.match(token, /^[a-f0-9]{64}$/);
+  const result = await post('/api/config', { config_revision: 7, accounts: [], discard_removed_pending: token });
   assert.equal(result.status, 200); assert.equal(writes.length, 1); assert.deepEqual(cfg.accounts, []);
 });
 

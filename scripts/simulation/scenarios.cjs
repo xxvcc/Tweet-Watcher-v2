@@ -270,18 +270,24 @@ test('an authenticated-session failure moves subsequent work to a different Cook
   for (const n of [2, 3]) assert.equal(mainTexts(h, id(n)).length, 1);
 });
 
-test('corrupted protected catchup evidence after restart blocks collection and delivery until original evidence is restored', async (t) => {
-  const h = await scenario(t, { config: { ai_translation_enabled: false } });
+test('corrupt catchup blocks that source across restart while the healthy source collects and sends', async (t) => {
+  const accounts = ['alice', 'bob'].map((username) => ({ username, fetch_count: 10, check_interval: 30 }));
+  const h = await scenario(t, { config: { ai_translation_enabled: false, accounts } });
+  h.sources.set('user:bob', [tweet(id(0), 'bob')]);
   h.pageSize = 1; h.sources.set('user:alice', [tweet(id(0))]); await h.start(); await h.tick(0);
   h.sources.set('user:alice', Array.from({ length: 8 }, (_, n) => tweet(id(7 - n)))); await h.tick();
   const filename = path.join(h.dataDir, fs.readdirSync(h.dataDir).find((name) => name.startsWith('catchup-')));
   const original = fs.readFileSync(filename);
   await h.kill(); const modified = JSON.parse(original); modified.pages[0].data = { data: {} };
   fs.writeFileSync(filename, JSON.stringify(modified), { mode: 0o600 });
-  await h.start(); const requests = h.events.filter((e) => e.type === 'x').length;
-  await assert.rejects(h.tick(), /补采|状态/);
-  assert.equal(h.events.filter((e) => e.type === 'x').length, requests);
-  assert.equal(checkpoint(h), id(0)); assert.equal(h.accepted.length, 0);
+  h.sources.set('user:bob', [tweet(id(9), 'bob', { topLevel: true }), tweet(id(0), 'bob')]);
+  await h.start(); await h.tick();
+  const snapshot = await h.rpc('snapshot');
+  assert.equal(snapshot.diagnostics.backfills.alice.status, 'corrupt');
+  assert.equal(checkpoint(h), id(0));
+  assert.equal(h.read('delivery_state.json').accounts.bob.acquisitionWatermark, id(9));
+  assert.equal(mainTexts(h, id(9)).length, 1);
+  assert.deepEqual(h.accepted.map(telegramText), mainTexts(h, id(9)));
   await h.kill(); fs.writeFileSync(filename, original, { mode: 0o600 }); await h.start(); await h.tick();
   assert.equal(checkpoint(h), id(7)); for (let n = 1; n <= 7; n++) assert.equal(mainTexts(h, id(n)).length, 1);
 });

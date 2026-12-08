@@ -12,7 +12,7 @@ async function run(name, command, args, env = {}) {
   const log = fs.createWriteStream(path.join(directory, name + '.log'), { mode: 0o600 });
   const child = spawn(command, args, { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { log.write(chunk); process.stdout.write(chunk); });
-  const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', resolve); });
+  const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
   await new Promise((resolve) => log.end(resolve));
   report.checks.push({ name, exitCode: code, elapsedMs: Date.now() - startedAt });
   if (code !== 0) throw new Error(name + ' failed');

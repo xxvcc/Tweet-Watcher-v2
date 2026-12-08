@@ -71,6 +71,14 @@ test('accounting refusal prevents requests and post-request failure reports unce
   assert.doesNotMatch(JSON.stringify(answer), /private filesystem/);
   assert.equal(requests.length, 1);
 });
+test('a null summary choice records an invalid response and the reported usage', async (t) => {
+  const body = { ...completion(), choices: [null] };
+  const { summarizeTweets, finished } = setup(t, async () => Response.json(body));
+  const answer = await summarizeTweets([{ text: 'New queue' }], cfg, secrets);
+  assert.equal(answer.code, 'INVALID_RESPONSE');
+  assert.equal(finished[0].ok, false);
+  assert.deepEqual(finished[0].usage, body.usage);
+});
 test('malformed summaries fall back safely and retain reported token usage on failed output', async (t) => {
   const { summarizeTweets, finished } = setup(t, async () => Response.json({ ...completion(),
     choices: [{ finish_reason: 'length', message: { role: 'assistant', content: 'partial synthetic-api-key' } }] }));

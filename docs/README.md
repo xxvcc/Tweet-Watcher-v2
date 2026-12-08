@@ -3,7 +3,7 @@
 - [消息中心与自动化](AUTOMATION.md)：持久历史、路由、提醒、规则预演、安静时段、摘要及 AI 用量。
 
 
-适用版本：[`0.3.0-beta.3`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.3)，包含自动化、可靠性修复、签名升级与逐条翻译诊断。应用代码已部署本机，运行快照保留 `0.3.0-beta.2` 包版本。本机部署位置与发布入口见[维护交接](SESSION_HANDOFF.md)。日常使用和开发先看当前文档；带日期的审计、切换与逐次测试记录集中保存在历史归档。
+适用版本为 [`v0.3.0-beta.4`](https://github.com/xxvcc/Tweet-Watcher-v2/releases/tag/v0.3.0-beta.4)。逐项审计、修复对照与历次验证收录在[历史归档](archive/README.md)。本机服务路径与部署核验入口见[维护交接](SESSION_HANDOFF.md)。
 
 | 文档 | 内容 |
 |---|---|
